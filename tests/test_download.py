@@ -106,7 +106,12 @@ class Case(unittest.TestCase):
         return download.fetch(a or asset(), self.dir, self.web.opener, self.out, timeout=10, wait=self.waits.append)
 
     def left(self):
-        return sorted(p.name for p in self.dir.iterdir())
+        names = sorted(p.name for p in self.dir.iterdir())
+        if os.name == "nt" and "law.bin.part.lock" in names:
+            # 닫으면 잠금이 풀려 다음 창이 곧바로 쓸 수 있다. 이 빈 파일만 남긴다.
+            self.assertEqual((self.dir / "law.bin.part.lock").read_bytes(), b"")
+            names.remove("law.bin.part.lock")
+        return names
 
 
 class MockServer(Case):
@@ -149,7 +154,7 @@ class Fetch(Case):
 
         def spy(f, *a):
             part = self.dir / "law.bin.part"
-            seen.append((part.exists() and os.path.samestat(os.fstat(f.fileno()), os.stat(part)), (self.dir / "law.bin").exists()))
+            seen.append((part.exists() and os.path.samestat(os.fstat(f.fileno()), config.file_stat(part)), (self.dir / "law.bin").exists()))
             return real(f, *a)
         with mock.patch.object(download, "_hash", spy):
             self.fetch()
@@ -294,7 +299,7 @@ class Pinned(unittest.TestCase):
         self.assertEqual((a.url, a.size, a.sha256), (base + "law_search.sqlite", 510_529_536, "278066672d521343a11322f883385e79865c6df566f97fbaebba05003d8cfbdc"))
         self.assertEqual((b.url, b.size, b.sha256), (base + "legal_archive.public-clean.db", 2_132_684_800, "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81"))
         self.assertEqual({a.name, b.name}, {"law_search.sqlite", "legal_archive.public-clean.db"})
-        self.assertEqual(config.VERSION, "1.0.1")
+        self.assertEqual(config.VERSION, "1.0.2")
 
     def test_only_the_standard_library(self):
         names = set(re.findall(r"^\s*(?:from|import) (\w+)", (ROOT / "download.py").read_text("utf-8"), re.M))

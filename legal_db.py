@@ -73,7 +73,7 @@ def mark_of(st) -> tuple[int, int, int, int]:
 
 
 def index_mark(path: Path) -> tuple[int, int, int, int]:
-    return mark_of(path.stat())
+    return mark_of(config.file_stat(path))
 
 
 class _Pool:

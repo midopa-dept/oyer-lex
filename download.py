@@ -354,13 +354,24 @@ class Folder:
                 break
         raise Refused(f"{name} 이 링크이거나 보통 파일이 아닙니다. 확인하고 치운 뒤 다시 해 주세요. / {name} is not a plain file.")
 
+    def _regular(self, name: str) -> os.stat_result | None:
+        st = self.lstat(name)
+        if st is None or _is_link(st) or not stat.S_ISREG(st.st_mode):
+            return None
+        if config.WINDOWS:
+            try:
+                return config.file_stat(self._at(name))
+            except FileNotFoundError:
+                return None
+        return st
+
     def holds(self, name: str, f) -> bool:
         """name 이 지금도 우리가 연 바로 그 파일이고, 다른 이름이 없는지."""
-        mine, now = os.fstat(f.fileno()), self.lstat(name)
-        return now is not None and not _is_link(now) and stat.S_ISREG(mine.st_mode) and mine.st_nlink == 1 and os.path.samestat(mine, now)
+        mine, now = os.fstat(f.fileno()), self._regular(name)
+        return now is not None and stat.S_ISREG(mine.st_mode) and mine.st_nlink == 1 and os.path.samestat(mine, now)
 
     def _is(self, name: str, mine: os.stat_result) -> bool:
-        now = self.lstat(name)
+        now = self._regular(name)
         return now is not None and os.path.samestat(now, mine) and (now.st_size, now.st_mtime_ns) == (mine.st_size, mine.st_mtime_ns)
 
     def _rename_free(self, name: str, to: str) -> None:
@@ -548,7 +559,7 @@ def digest(path: Path, tick=lambda done: None) -> tuple[str, os.stat_result] | N
         got = _hash(f, tick)
         now = os.fstat(f.fileno())
     try:
-        return (got, now) if _same(was, now) and _same(now, path.stat()) else None
+        return (got, now) if _same(was, now) and _same(now, config.file_stat(path)) else None
     except FileNotFoundError:
         return None
 
@@ -765,7 +776,7 @@ def _remembered(path: Path, asset: Asset) -> os.stat_result | None:
     """전에 확인한 그 파일이 그대로 있으면 그 신원. '내가 고친 것' 이라는 쪽지는 원본에만 통하고, 색인은 공개한 해시라야 한다."""
     try:
         note = json.loads(_receipt(path).read_text("utf-8"))
-        st = path.stat()
+        st = config.file_stat(path)
         if note != _note(note["sha256"], st, note["how"]):
             return None
         good = note["sha256"] == asset.sha256 if note["how"] == PUBLISHED else note["how"] == OWN and asset is not INDEX

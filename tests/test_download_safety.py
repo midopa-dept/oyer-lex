@@ -818,6 +818,24 @@ class ServerGate(Served):
                     self.assertIn("공개한 색인과 달라 열지 않습니다", said)
                     self.assertNotIn(str(self.dir), said)
 
+    def test_windows_simulated_file_times(self):
+        """Windows에서 경로와 손잡이가 서로 다른 ctime과 폭이 다른 파일 번호를 줄 때도 검증하고 연다."""
+        self.index.write_bytes(self.published)
+        original = os.fstat
+
+        def by_handle(fd):
+            st = original(fd)
+            return mock.Mock(st_dev=st.st_dev + (1 << 32), st_ino=st.st_ino + (1 << 64), st_mode=st.st_mode, st_nlink=st.st_nlink,
+                             st_size=st.st_size, st_mtime_ns=st.st_mtime_ns, st_ctime_ns=st.st_ctime_ns + 100)
+
+        with mock.patch.object(config, "WINDOWS", True, create=True), mock.patch.object(os, "supports_dir_fd", set()), mock.patch.object(os, "fstat", by_handle):
+            self.assertEqual(self.ensure(), download.OK, self.out.getvalue())
+            with mock.patch.object(download, "_hash", side_effect=AssertionError("영수증을 쓰지 못했다")):
+                self.assertEqual(self.ensure(), download.OK)
+                app = self.app()
+                self.assertEqual(app.legal.index_mark, app.legal.held_mark)
+                self.assertEqual(app.legal.search("민3")["direct"]["article"], "제3조")
+
     def test_a_missing_archive_does_not_stop_a_good_index(self):
         self.index.write_bytes(self.published)
         with mock.patch.object(download, "fetch", side_effect=download.DownloadError("원본을 못 받았다")), mock.patch.dict(os.environ, OYER_NO_AUTO_DOWNLOAD=""):
@@ -1040,7 +1058,12 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.run_it("build_index.py", "--out", "data/law_search.sqlite")[0], 2)
         self.assertEqual(self.run_it("tools/refresh_db.py", "--out", "data/law_search.sqlite")[0], 2)
         code, said = self.run_it("tools/refresh_db.py")
-        self.assertEqual((code, (self.app / "data" / "law_search.local.sqlite.prev").exists()), (0, True), said)
+        previous = self.app / "data" / "law_search.local.sqlite.prev"
+        if os.name == "nt":
+            self.assertEqual((code, previous.exists()), (1, False), said)
+            self.assertIn("macOS 와 Linux", said)
+        else:
+            self.assertEqual((code, previous.exists()), (0, True), said)
         self.assertFalse((self.app / "data" / "law_search.sqlite").exists())
         self.assertEqual(self.run_it(*serve)[0], 0)
 

@@ -75,6 +75,8 @@ The index you get at first launch holds every article, plus the title and the op
 
 Files already in `data/` under the names `law_search.sqlite` and `legal_archive.public-clean.db` are checked for size and SHA-256 before use. The result is kept in a `.verified` file, and the check runs again if the file changes. If a file differs from the published one, the app doesn't start and leaves the file as it is. The build date written inside a file is not taken as proof.
 
+**Windows** — v1.0.1 can reject an intact file on Python 3.12 and later. v1.0.2 compares timestamps from open file handles. On systems that report creation time in place of change time, including Python 3.11 on Windows, an in-place edit of the same length can go unnoticed if the modification time is restored. If in doubt, close the app, delete just the corresponding `.verified` file and restart to check SHA-256 again. An empty `.part.lock` stays for reuse. Closing the window releases the lock.
+
 An index you build on this computer with `build_index.py` or `tools/refresh_db.py` goes to `data/law_search.local.sqlite`. The app uses it when there is no `law_search.sqlite`; if both exist, it uses the published one. To choose your own, run `python3 server.py --index data/law_search.local.sqlite` or set `OYER_LEX_INDEX_DB`. If an earlier version left your own index at `law_search.sqlite`, rename it to `law_search.local.sqlite`.
 
 | Command | What it does |

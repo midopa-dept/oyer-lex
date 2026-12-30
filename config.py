@@ -9,7 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
+WINDOWS = os.name == "nt"
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 
@@ -27,6 +28,14 @@ SOURCE_URL = os.environ.get("OYER_LEX_SOURCE_URL") or "https://github.com/midopa
 WEB_DIR = ROOT / "web"
 
 KST = timezone(timedelta(hours=9))
+
+
+def file_stat(path: Path) -> os.stat_result:
+    """열린 파일과 견줄 값. Windows에서는 경로의 ctime과 손잡이의 ctime이 다를 수 있다."""
+    if not WINDOWS:
+        return path.stat()
+    with open(path, "rb") as f:
+        return os.fstat(f.fileno())
 
 
 def db_uri(path: Path | str, query: str) -> str:

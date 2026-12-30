@@ -75,6 +75,8 @@
 
 이미 `data/`에 있는 `law_search.sqlite`와 `legal_archive.public-clean.db`도 쓰기 전에 크기와 SHA-256을 확인합니다. 한 번 확인한 결과는 `.verified` 파일에 적어 두고, 파일이 바뀌면 다시 확인합니다. 공개한 것과 다르면 켜지 않고 파일은 그대로 둡니다. 파일 안에 적힌 만든 때는 근거로 삼지 않습니다.
 
+**Windows에서 주의할 점** — v1.0.1은 Python 3.12 이상에서 정상 파일도 바뀌었다며 거절할 수 있습니다. v1.0.2는 파일을 열어 같은 방식으로 시각을 비교합니다. Python 3.11처럼 변경 시각 대신 만든 시각을 주는 환경에서는 같은 파일에 같은 길이로 덮어쓴 뒤 수정 시각을 되돌리면 변경을 놓칠 수 있습니다. 의심되면 프로그램을 끄고 해당 파일 옆의 `.verified`만 지운 뒤 다시 켜서 SHA-256을 확인하세요. 빈 `.part.lock`은 다음에 다시 쓰며, 창을 닫으면 잠금은 풀립니다.
+
 `build_index.py`나 `tools/refresh_db.py`로 이 컴퓨터에서 만든 색인은 `data/law_search.local.sqlite`에 따로 둡니다. `law_search.sqlite`가 없으면 이것을 쓰고, 둘 다 있으면 공개한 색인을 씁니다. 만든 색인을 골라 쓰려면 `python3 server.py --index data/law_search.local.sqlite`로 켜거나 `OYER_LEX_INDEX_DB`로 자리를 알려 주세요. 이전 판에서 직접 만들어 `law_search.sqlite`로 둔 색인은 이름을 `law_search.local.sqlite`로 바꾸면 됩니다.
 
 | 명령 | 하는 일 |
