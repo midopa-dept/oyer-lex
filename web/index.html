@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>oyer-lex</title>
+<meta name="theme-color" content="#0B0D10">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="oyer-lex">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/app.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></symbol>
+  <symbol id="i-gavel" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M4 8h16M7 8l-3 6h6zM17 8l-3 6h6z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L21 21"/></symbol>
+  <symbol id="i-aa" viewBox="0 0 24 24"><path d="M3 18L8.500 5 14 18M5 14h7M15.500 18l3-8 3 8M16.500 15.500h4"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-veil" viewBox="0 0 24 24"><path d="M4 7h16M4 17h9"/><path class="solid" d="M4 10.500h16v3H4z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 3v13M6.500 11l5.500 5.500 5.500-5.500M5 21h14"/></symbol>
+  <symbol id="i-lit" viewBox="0 0 24 24"><path d="M4 21h8M14.500 3.500l6 6L12 18H8l-2-2v-4zM11 7l6 6"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
+</svg>
+
+<header class="top">
+  <form id="search" role="search" autocomplete="off">
+    <label class="vh" for="q">조문, 사건번호, 낱말 찾기</label>
+    <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="q" name="q" type="search" enterkeyhint="go" inputmode="search" maxlength="200" spellcheck="false"
+      autocapitalize="off" autocorrect="off" placeholder="민107, 상335의3, 2000다38718">
+    <button id="view-btn" type="button" aria-haspopup="dialog" aria-label="보기 설정"><svg class="ico" aria-hidden="true"><use href="#i-aa"/></svg></button>
+  </form>
+</header>
+<nav id="chips" class="chips" aria-label="자주 보는 법"></nav>
+<p id="offline" class="offline" role="status" hidden></p>
+
+<main id="main" tabindex="-1"><p class="quiet">여는 중입니다.</p></main>
+<footer class="scope">원문 검색·학습 도구이며 법률 자문이 아닙니다. 최신 효력은 국가법령정보센터 원문을 확인하세요.</footer>
+<noscript><p class="quiet">이 법전은 자바스크립트가 켜져 있어야 열립니다.</p></noscript>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="dock">
+  <div id="tools" class="tools" role="toolbar" aria-label="조문 도구" hidden></div>
+  <nav class="tabs" aria-label="화면">
+    <a href="#/" data-tab="law"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg><span>법전</span></a>
+    <a href="#/cases" data-tab="cases"><svg class="ico" aria-hidden="true"><use href="#i-gavel"/></svg><span>판례</span></a>
+    <a href="#/mine" data-tab="mine"><svg class="ico" aria-hidden="true"><use href="#i-pen"/></svg><span>메모·북마크</span></a>
+    <a href="#/review" data-tab="review"><svg class="ico" aria-hidden="true"><use href="#i-turn"/></svg><span>복습</span></a>
+  </nav>
+</div>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+</body>
+</html>

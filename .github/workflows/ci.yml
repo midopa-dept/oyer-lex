@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python-version: ["3.11", "3.13"]
+    env:
+      HF_HUB_OFFLINE: "1"
+      OYER_NO_AUTO_DOWNLOAD: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run offline tests
+        run: python -IB -W default -m unittest discover -s tests -v
+      - name: Check macOS launcher syntax
+        if: runner.os != 'Windows'
+        run: bash -n start-mac.command
+      - name: Verify ASCII and CRLF in start-windows.bat
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          from pathlib import Path
+          raw = Path("start-windows.bat").read_bytes()
+          raw.decode("ascii")
+          lines = raw.split(b"\r\n")
+          if len(lines) < 2 or any(b"\n" in line or b"\r" in line for line in lines):
+              raise SystemExit("Expected CRLF line endings")
+      - name: Compile Windows launcher
+        if: runner.os == 'Windows'
+        run: python -B -m py_compile tools/launch_windows.py
+      - name: Smoke test launch_windows.py with a mocked browser
+        if: runner.os == 'Windows'
+        run: python -IB -m unittest discover -s tests -p test_launchers.py -k WindowsHelper -v

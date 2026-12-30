@@ -1,0 +1,17 @@
+# 사용자 단위(systemd --user) 서비스. 루트 서비스에만 듣는 격리 지시어는 일부러 넣지 않았다.
+[Unit]
+Description=oyer-lex law reader (loopback only)
+
+[Service]
+ExecStart=@PYTHON@ -B @APP@/server.py --port 8796 --allow-host @HOST@:8456
+WorkingDirectory=@APP@
+Environment=OYER_LEX_ARCHIVE_DB=@ARCHIVE@
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

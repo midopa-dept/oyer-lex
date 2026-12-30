@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+launch/*.txt text eol=crlf
+*.command text eol=lf
+README*.md text eol=lf
+MANIFESTO*.md text eol=lf

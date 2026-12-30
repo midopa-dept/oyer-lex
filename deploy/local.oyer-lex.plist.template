@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.oyer-lex</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string>
+    <string>-B</string>
+    <string>@APP@/server.py</string>
+    <string>--port</string><string>8796</string>
+    <string>--allow-host</string><string>@HOST@:8456</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>OYER_LEX_ARCHIVE_DB</key><string>@ARCHIVE@</string></dict>
+  <key>WorkingDirectory</key><string>@APP@</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>@APP@/data/server.log</string>
+</dict>
+</plist>

@@ -1,0 +1,43 @@
+oyer-lex
+Copyright (C) 2026 midopa-dept
+
+이 프로그램은 자유 소프트웨어다. 자유 소프트웨어 재단이 공표한 GNU Affero General Public License
+3판 또는 (고르는 바에 따라) 그 뒤 판의 조건으로 다시 나누어 주거나 고칠 수 있다. 원문은 LICENSE.
+어떤 보증도 없다.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. It comes with NO WARRANTY. See LICENSE.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+----------------------------------------------------------------------
+
+자료 · Data
+
+아래 자료는 이 저장소에 들어 있지 않고, 처음 켤 때 받는 색인과 원본에 들어 있다. 조건은 코드와 다르다.
+출처마다의 조건과 MIT 고지 전문은 DATA_LICENSE.md 에 있다.
+The data below is not part of this repository. It is inside the files the app downloads. Its terms
+differ from the code's. See DATA_LICENSE.md for the terms of every source.
+
+1. 헌법재판소 결정 · Constitutional Court decisions (hf/detc)
+
+   제목 · Title     mosshoon/korean-constitutional-decisions
+   만든 이 · By     mosshoon (Hugging Face)
+   주소 · Source    https://huggingface.co/datasets/mosshoon/korean-constitutional-decisions
+   리비전 · Rev.    18db5e910df7d214d549a72d7b58505027afa0a8
+   조건 · License   CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+   고친 것          SQLite 로 옮기고, 판시사항·결정요지·주문·이유로 구간을 나누고, 검색 색인을 만들었다. 결정의 글은
+                    고치지 않았다. 만든 이가 이 프로그램을 보증하거나 권한다는 뜻이 아니다.
+   Changes          Converted to SQLite, split into sections and indexed for search. The text of the
+                    decisions is unchanged. No endorsement by the author is implied.
+
+2. 대법원 판례 · Supreme Court decisions (legacy/legalize-kr-prec)
+
+   https://github.com/legalize-kr/precedent-kr, 리비전 9495fbb325e9. 판결문은 저작권법 제7조의 보호받지
+   못하는 저작물이고, 저장소의 구조와 메타데이터는 MIT 다.
+
+3. 법령, 그 밖의 판례 · Statutes and other decisions (law.go.kr)
+
+   법제처 국가법령정보센터, https://www.law.go.kr. constitutional.py 의 위헌·헌법불합치 표도 국가법령정보센터가
+   조문 아래에 적는 참고 글과 헌법재판소 결정의 글에서 옮겼다.
