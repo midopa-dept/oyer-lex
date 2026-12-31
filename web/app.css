@@ -116,7 +116,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .row-link { display: block; padding: .75rem 0; text-decoration: none; }
 .row-link .meta, .cases summary .meta, .case > .meta { display: flex; flex-wrap: wrap; gap: .125rem .625rem; }
 /* 판례 카드: 사건명·사건번호·결론 / 쟁점 한 줄 / 요지 */
-.card { display: grid; gap: .25rem; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 .cardhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; }
 .ctitle { font-size: 1.0625rem; line-height: 1.4; overflow-wrap: anywhere; }
 .ctitle .more { color: var(--soft); font-weight: 400; font-size: .875rem; }
@@ -246,6 +246,8 @@ i.zone::before { content: attr(data-label); }
 .toc .dot { color: var(--soft); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .toc .dot.h4, .toc .dot.h5 { color: var(--gold); }
 .heat { margin: .5rem 0 .75rem; }
+.every { display: block; margin: 0 0 .75rem; padding: .75rem 1rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--raise); text-decoration: none; }
+.every b { display: block; color: var(--gold); } .every span { color: var(--soft); font-size: .875rem; }
 .coverage { margin: 0 0 1rem; padding: 0 0 .5rem; border-bottom: 1px solid var(--rule); font-size: .875rem; }
 .coverage dl { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; } .coverage div { display: flex; gap: .375rem; }
 .coverage dt { color: var(--soft); } .coverage dd { margin: 0; font-variant-numeric: tabular-nums; }

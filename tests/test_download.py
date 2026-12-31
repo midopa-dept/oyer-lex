@@ -299,7 +299,7 @@ class Pinned(unittest.TestCase):
         self.assertEqual((a.url, a.size, a.sha256), (base + "law_search.sqlite", 510_529_536, "278066672d521343a11322f883385e79865c6df566f97fbaebba05003d8cfbdc"))
         self.assertEqual((b.url, b.size, b.sha256), (base + "legal_archive.public-clean.db", 2_132_684_800, "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81"))
         self.assertEqual({a.name, b.name}, {"law_search.sqlite", "legal_archive.public-clean.db"})
-        self.assertEqual(config.VERSION, "1.0.2")
+        self.assertEqual(config.VERSION, "1.0.3")
 
     def test_only_the_standard_library(self):
         names = set(re.findall(r"^\s*(?:from|import) (\w+)", (ROOT / "download.py").read_text("utf-8"), re.M))

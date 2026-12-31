@@ -460,10 +460,14 @@ class LegalDB:
         alias = (self.names.resolve(q) or (nick and nick.law)) if want else None
         rows = [{"law": n, "kind": i["kind"], "articles": i["articles"], "core": i["rank"] < len(CORE_LAWS), "repealed": bool(i["repealed_on"])}
                 for n, i in self.laws.items() if (not kind or i["kind"] == kind) and (not want or n == alias or want in self._flat_names[n])]
+        return {"laws": rows, "total": len(self.laws), "kinds": self.law_kinds()}
+
+    def law_kinds(self) -> list[dict]:
+        """법률·대법원규칙처럼 종류마다 몇 개를 실었는지, 많은 것부터."""
         kinds: dict[str, int] = {}
         for i in self.laws.values():
             kinds[i["kind"]] = kinds.get(i["kind"], 0) + 1
-        return {"laws": rows, "total": len(self.laws), "kinds": [{"kind": k, "count": n} for k, n in sorted(kinds.items(), key=lambda x: -x[1])]}
+        return [{"kind": k, "count": n} for k, n in sorted(kinds.items(), key=lambda x: -x[1])]
 
     # ── 이어 읽기 ───────────────────────────────────────────
     def stream(self, law: str, start: int, end: int, limit: int = 20, back: bool = False) -> dict | None:

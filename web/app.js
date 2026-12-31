@@ -89,6 +89,7 @@ async function homeView(main) {
   const s = d.status, m = d.meta, last = lastRead();
   show(main,
     d.due > 0 && h("p", { class: "due" }, h("a", { href: "#/review" }, `오늘 복습할 조문이 ${Math.min(d.due, 12)}개 있습니다`)),
+    everyLaw(d.kinds, m.law_count),
     coverage(m),
     last && h("p", { class: "due" }, h("a", { href: readHref(last.law, last.sort) }, `이어 읽기: ${last.law} ${last.article}`)),
     h("h1", { class: "page" }, "최근 본 조문"),
@@ -100,6 +101,13 @@ async function homeView(main) {
       !s.archive_present && " 원본 DB가 보이지 않아 판례 본문과 개정 이력은 열리지 않습니다."),
     h("p", { class: "meta" }, `oyer-lex ${d.version || ""}, AGPL-3.0-or-later. `, d.source_url.startsWith("https://")
       && h("a", { href: d.source_url, rel: "noreferrer noopener", target: "_blank" }, "소스 코드")));
+}
+
+/** 몇 개를 실었는지 먼저 보이고 전체 목록으로 보낸다. 위의 줄임말 줄만 보면 기본 법만 든 것으로 읽힌다. */
+function everyLaw(kinds = [], total = 0) {
+  const acts = kinds.find((x) => x.kind === "법률"), rest = kinds.filter((x) => x !== acts);
+  return h("a", { class: "every", href: "#/laws" }, h("b", {}, `${acts ? "법률" : "법령"} ${(acts ? acts.count : total).toLocaleString()}개 전체 보기 ›`),
+    acts && rest.length > 0 && h("span", {}, rest.map((x) => `${x.kind} ${x.count.toLocaleString()}`).join(" · ")));
 }
 
 /** 무엇을 어디까지 실었는지. 여기 없는 법령과 판례는 찾아도 나오지 않는다. */

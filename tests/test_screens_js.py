@@ -355,7 +355,9 @@ for (const [name, to] of [["cc", ["헌법재판소", "2004헌마5", "2004-05-01"
   const m = await visit(`#/case/${to.map(C).join("/")}`);
   say(name, { source: texts(m, ".source"), text: m.textContent });
 }
-say("about", (await visit("#/")).textContent);
+const front = await visit("#/");
+say("about", front.textContent);
+say("every", [...front.querySelectorAll(".every")].map((x) => [x.getAttribute("href"), x.textContent]));
 const { pendingNote, reviewNote } = await import("./dom.js");
 const was = { not_yet: true, effective_from: "2027-01-01" };
 say("pending", [{ effective_from: "2024-10-22", amended: "2012-02-01" }, { effective_from: null, amended: "2012-02-01" }, { effective_from: null, amended: null }, undefined].map((before) => pendingNote({ ...was, before }).textContent));
@@ -392,6 +394,12 @@ say("evil", { tags: [...new Set([...bad.walk()].map((x) => x.tagName))], count: 
         for x in ("cc", "sc"):
             self.assertIn("DATA_LICENSE.md", seen[x]["source"][0])
         self.assertIn("AGPL-3.0-or-later", seen["about"])
+        kinds = {x["kind"]: x["count"] for x in answers["/api/home"][1]["kinds"]}
+        (to, said), = seen["every"]
+        self.assertEqual(to, "#/laws")
+        self.assertTrue(said.startswith(f"법률 {kinds['법률']:,}개 전체 보기"), said)
+        for kind, n in kinds.items():
+            self.assertIn(f"{kind} {n:,}", said)
         known, dated, new, unknown = seen["pending"]
         self.assertIn("전부터 있던 조문이며, 앞의 글(2024. 10. 22. 시행)은 개정 이력에 있습니다.", known)
         self.assertIn("2012. 2. 1. 개정 표시가 있어, 지금 적용되는 앞의 글이 따로 있을 수 있습니다.", dated)

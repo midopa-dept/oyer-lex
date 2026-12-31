@@ -168,7 +168,7 @@ class App:
         q = self.study.queue()
         return {"chips": [{"short": s, "law": n} for s, n in CHIPS if n in self.legal.laws],
                 "recent": self._label(self.study.history("article", 12)), "due": q["due"], "status": self.legal.status(),
-                "meta": self.legal.freshness(), "source_url": config.SOURCE_URL, "version": config.VERSION}
+                "meta": self.legal.freshness(), "kinds": self.legal.law_kinds(), "source_url": config.SOURCE_URL, "version": config.VERSION}
 
     def search(self, p) -> dict:
         scope = p.get("scope", "all")

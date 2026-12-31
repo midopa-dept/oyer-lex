@@ -63,6 +63,10 @@ class Web(unittest.TestCase):
         self.assertTrue({f"/{n}" for n in JS if n != "sw.js"} <= files)
         self.assertIn('"/api/cited-by"', sw)
 
+    def test_long_issue_lines_do_not_widen_the_page(self):
+        """격자 칸은 폭을 정하지 않으면 줄바꿈 없는 긴 쟁점만큼 넓어져 휴대폰에서 오른쪽이 잘린다."""
+        self.assertIn(".card { display: grid; grid-template-columns: minmax(0, 1fr);", (WEB / "app.css").read_text("utf-8"))
+
     def test_emphasis_is_only_colour_and_line(self):
         """강조를 끄면 남는 꾸밈이 없고, 켜도 글자나 글꼴 크기를 바꾸지 않는다."""
         css = TEXTS["app.css"]

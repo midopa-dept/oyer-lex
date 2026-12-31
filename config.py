@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 WINDOWS = os.name == "nt"
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
