@@ -5,6 +5,7 @@ from datetime import datetime
 
 import config
 from legal_db import LegalDB
+from legal_text import article_name
 from study_db import StudyDB, parse_ref
 
 KIND_ORDER = {"요건": 0, "효과": 1, "예외": 2, "함정": 3}
@@ -16,10 +17,13 @@ def _title(law_db: LegalDB, ref: str) -> tuple[tuple, str]:
     if r["type"] == "article":
         rank = law_db.laws.get(r["law"], {}).get("rank", 9999)
         lab = law_db.label(r["law"], r["sort"])
-        num, sub = divmod(r["sort"], 100)
-        name = f"{r['law']} 제{num}조" + (f"의{sub}" if sub else "")
+        name = f"{r['law']} {article_name(*divmod(r['sort'], 100))}"
         if lab and lab["title"]:
             name += f"({lab['title']})"
+        if lab and lab["not_yet"]:
+            name += f" [{lab['not_yet']} 시행 예정]"
+        if not lab:
+            name += " [지금 자료에 없음]"
         return (0, rank, r["sort"]), name
     return (1, 0, -int(r["date"].replace("-", ""))), f"{r['court']} {r['date']} {r['case_no']}"
 

@@ -94,7 +94,7 @@ async function homeView(main) {
     last && h("p", { class: "due" }, h("a", { href: readHref(last.law, last.sort) }, `이어 읽기: ${last.law} ${last.article}`)),
     h("h1", { class: "page" }, "최근 본 조문"),
     d.recent.length ? h("ul", { class: "toc" }, d.recent.filter((r) => !r.target.gone).map((r) => h("li", {}, h("a", { href: artHref(r.target.law, r.target.sort) },
-      h("span", { class: "num" }, `${r.target.law} ${r.target.article}`), h("span", {}, r.target.title || "")))))
+      h("span", { class: "num" }, `${r.target.law} ${r.target.article}`), h("span", {}, r.target.title || "", r.target.not_yet && h("b", { class: "badge" }, `${day(r.target.not_yet)} 시행 예정`))))))
       : quiet("위 칸에 ‘민107’처럼 쳐서 첫 조문을 펼쳐 보세요. 숫자만 치면 민법 조문이 열립니다."),
     h("p", { class: "source" }, `${day(s.built_on)}에 색인했습니다.`,
       s.index_stale && " 그 뒤에 원본 DB가 바뀌었습니다. 색인을 다시 만들어야 새 자료가 검색됩니다.",
@@ -106,8 +106,8 @@ async function homeView(main) {
 /** 몇 개를 실었는지 먼저 보이고 전체 목록으로 보낸다. 위의 줄임말 줄만 보면 기본 법만 든 것으로 읽힌다. */
 function everyLaw(kinds = [], total = 0) {
   const acts = kinds.find((x) => x.kind === "법률"), rest = kinds.filter((x) => x !== acts);
-  return h("a", { class: "every", href: "#/laws" }, h("b", {}, `${acts ? "법률" : "법령"} ${(acts ? acts.count : total).toLocaleString()}개 전체 보기 ›`),
-    acts && rest.length > 0 && h("span", {}, rest.map((x) => `${x.kind} ${x.count.toLocaleString()}`).join(" · ")));
+  return h("a", { class: "every", href: "#/laws" }, h("b", {}, `법령 ${total.toLocaleString()}개 전체 보기 ›`),
+    kinds.length > 0 && h("span", {}, [...(acts ? [acts] : []), ...rest].map((x) => `${x.kind} ${x.count.toLocaleString()}`).join(" · ")));
 }
 
 /** 무엇을 어디까지 실었는지. 여기 없는 법령과 판례는 찾아도 나오지 않는다. */

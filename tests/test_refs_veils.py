@@ -111,6 +111,7 @@ class Split(unittest.TestCase):
     def test_deleted_and_empty(self):
         self.assertIn("삭제", split_article("제2조", None, "제2조 삭제 <2001.1.1>")[0]["text"])
         self.assertEqual(split_article("제2조", None, "")[0]["text"], "")
+        self.assertEqual(split_article("전문", None, "전문가에게 맡긴다.")[0]["text"], "전문가에게 맡긴다.")      # 번호 없는 짧은 법
 
     def test_table_kept_in_one_block(self):
         p = split_article("제3조", None, "제3조 표\n┌──┐\n│가│\n└──┘\n끝")

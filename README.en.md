@@ -11,7 +11,7 @@ A free law book for reading Korean statutes and court decisions on your own comp
 
 1. **Install Python.** Press the yellow button at [python.org](https://www.python.org/downloads/). On Windows, tick **Add python.exe to PATH** if the first screen of the installer shows it.
 2. **Get oyer-lex.** Press the green **Code → Download ZIP** button at the top of this page and unzip the file.
-3. **Double-click to start.** Use `start-mac.command` on a Mac or `start-windows.bat` on Windows. The first launch downloads the law database (511 MB) for you.
+3. **Double-click to start.** Use `start-mac.command` on a Mac or `start-windows.bat` on Windows. The first launch downloads the law database (704 MB) for you.
 
 ## What you see when it works
 
@@ -55,7 +55,7 @@ That is all you need to use it. The rest is for the curious and for developers.
 
 ## Read the statutes
 
-- **Contents:** Browse each act by part, chapter, section and subsection. Darker bands mark articles with more linked decisions. For 1,135 acts the headings are the ones in the law itself. Long acts without headings are grouped by article number.
+- **Contents:** Browse each act by part, chapter, section and subsection. Darker bands mark articles with more linked decisions. For 1,951 acts the headings are the ones in the law itself. Long acts without headings are grouped by article number.
 - **Continuous reading:** Scroll through a chapter or a whole act. The app remembers your place, and you can jump to any article number.
 - **Cross-references:** Select 준용 대조 to open the articles a provision applies *mutatis mutandis*, right where you are reading. You can also list the articles that refer to the one on screen.
 - **Constitutional review:** When a provision was struck down (위헌) or found incompatible with the Constitution (헌법불합치) but its text is still in the statute book, the article opens with the decision, its date, any deadline and the affected part. Criminal Act article 269 is an example. Earlier decisions that the Constitutional Court has since overruled are marked too.
@@ -64,12 +64,19 @@ That is all you need to use it. The rest is for the curious and for developers.
 
 ## Read full rulings
 
-The index you get at first launch holds every article, plus the title and the opening of the issues for each decision. For full rulings, holdings, outcome labels and amendment history you also need `legal_archive.public-clean.db` (2.1 GB).
+The index you get at first launch holds every article, plus the title and the opening of the issues for each decision. For full rulings, holdings, outcome labels and amendment history you also need `legal_archive.public-clean.db` (2.4 GB).
 
-- **In a browser:** Download `legal_archive.public-clean.db` from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db), put it in the `data` folder inside oyer-lex without renaming it, and start again.
+- **In a browser:** Download `legal_archive.public-clean.db` from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db/tree/main/v1.1.0), put it in the `data` folder inside oyer-lex without renaming it, and start again.
 - **In a terminal:** Use `--with-archive`, described in [Data download](#data-download).
 
 ## Data download
+
+**Upgrading from an earlier version** — Your notes and review records are in `data/study_state.sqlite`. Leave that file, and any file whose name starts with `study_state.sqlite`, where it is.
+
+1. Close the app.
+2. Move only `law_search.sqlite` and `legal_archive.public-clean.db` out of `data`. If you have a `law_search.local.sqlite` or `legal_archive.db` of your own, move those too. If they stay, the app keeps using the old data and doesn't download the new files.
+3. Start the app to download the new index. Add `--with-archive` to get the full-text archive again.
+4. Run `python3 -B download.py --verify` to check that you have the new files.
 
 `download.py` fetches the files from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db) using only the standard library. Addresses, sizes and SHA-256 hashes are pinned in the file. It accepts HTTPS only, and connects to the exact IP address it checked, only if that address is public. A file gets its final name only after the SHA-256 matches, and existing files are never overwritten or removed. If a file with the same name appears during a download, it stays as it is and the download is kept as `.part`. An interrupted download resumes from the `.part` file. On a network that only allows a proxy and cannot resolve names, the address can't be checked, so download the files in a browser and put them in `data/`.
 
@@ -129,7 +136,9 @@ python3 tools/export_clean_archive.py --archive data/legal_archive.db --out data
 
 On macOS or Linux, run `python3 tools/refresh_db.py` to rebuild the index. The new index goes to `data/law_search.local.sqlite`, and a downloaded `law_search.sqlite` stays as it is. Once the checks pass, the tool saves the index you built before as `law_search.local.sqlite.prev`. With the default paths, restore the backup with `mv data/law_search.local.sqlite.prev data/law_search.local.sqlite`.
 
-Before fetching updates, stop other programs that write to the archive and make room for a copy. Supply your Open API credential through a file with mode `0600` or the `OPENLAW_OC` environment variable. Keep it off the command line.
+You can add new decisions to the archive through the Open API. **Statutes are not updated this way.** Articles amended together can take effect on different dates, and unless each effective date is fetched and checked, text that is not yet in force ends up among current articles. For statutes, switch to the next published data release. The refresh tool shipped with 1.0.x also fetches statutes, so don't use it on the new data.
+
+Before fetching decisions, stop other programs that write to the archive and make room for a copy. Supply your Open API credential through a file with mode `0600` or the `OPENLAW_OC` environment variable. Keep it off the command line.
 
 ```sh
 (umask 077 && ${EDITOR:-nano} data/openlaw.oc)
@@ -137,7 +146,7 @@ python3 tools/refresh_db.py --fetch-openlaw --oc-file data/openlaw.oc
 python3 tools/refresh_db.py --fetch-openlaw --oc-file data/openlaw.oc --execute
 ```
 
-Without `--execute` the tool previews the plan offline. With it, the tool updates a copy and checks the new index before replacing both files. If interrupted during replacement, the next run uses a transaction log to recover. If you updated `legal_archive.public-clean.db`, run `python3 -B download.py --trust` once before starting the app.
+Without `--execute` the tool previews the plan offline. With it, the tool adds decisions to a copy and checks the new index before replacing both files. If interrupted during replacement, the next run uses a transaction log to recover. If you updated `legal_archive.public-clean.db`, run `python3 -B download.py --trust` once before starting the app.
 
 ## Configuration
 
@@ -184,16 +193,16 @@ The code uses [AGPL-3.0-or-later](LICENSE). The [manifesto](MANIFESTO.en.md) sta
 
 ## Notes and Limitations
 
-- The published index (public-clean) covers 2,066 acts, 95,477 articles in force, 1 article whose period has ended with no newer version, 28,690 article versions not yet in force (including those whose text stays the same because only other articles change) and 93,010 decisions, as of 30 December 2026.
+- The published index (public-clean) covers 5,574 acts, decrees and rules, 203,486 articles in force, 5,332 article versions not yet in force and 93,010 decisions, as of 31 December 2026. Acts, decrees and ministerial ordinances were fetched by effective date. 253 other items, such as court rules, were fetched by promulgation date and may mix in amendments that are not yet in force.
 - Legal data and study records stay in SQLite files on your device. There are no ads or accounts. The app goes online only to fetch its data.
 - This is a search and study tool, not legal advice. Check the National Law Information Center for the text currently in force.
 - The server listens only on `127.0.0.1`. Anyone who can reach it can read and edit study records without signing in.
 - The term dictionary covers common searches only. A related article is a place to start reading, not a complete list.
 - Outcome labels come from the source data for the Constitutional Court. For the Supreme Court they are read from the order by fixed rules and left out when the order is unclear or splits by party or claim.
-- Constitutional review marks and overruled Constitutional Court decisions come from a table made from records up to 30 December 2026. New decisions are not added automatically, and articles recorded as amended after the decision are left out. No mark does not mean a provision was upheld.
+- Constitutional review marks and overruled Constitutional Court decisions come from a table made from records up to 31 December 2026. New decisions are not added automatically, and articles recorded as amended after the decision are left out. No mark does not mean a provision was upheld.
 - An article that shows only 시행 예정 (not yet in force) has no current text in the index. An earlier text may exist, so check the National Law Information Center.
 - Cross-references are found by matching the wording of the statutes included here. Unusual phrasing may be missed, and acts outside the collection don't appear.
 - The home screen shows the statute date and the latest decision date for each court. For exams or professional use, verify the official text applicable on the relevant date.
 - When an article's period has ended and no newer version is in the archive, the app keeps the last text and marks it "시행일 경과 · 최신 원문 확인" (period ended, check the official text).
 - Most Constitutional Court decisions have no opinion boundaries in the source. The "의견 구간 미분리" badge means a dissent may be mixed into the text.
-- Open API updates cover statutes already in the archive by default. Use `--all-laws` to widen the search. New cases lack overruling flags, dissent boundaries and citation excerpts. The updater links effective dates using the versions it retrieves.
+- Open API updates add decisions only. Decisions added this way lack overruling flags, dissent boundaries and citation excerpts.

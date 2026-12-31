@@ -38,7 +38,8 @@ class Records(StudyCase):
     def test_ref_format(self):
         self.assertEqual(parse_ref(A)["sort"], 10700)
         self.assertEqual(parse_ref(P)["case_no"], "2000다38718")
-        for bad in ("", "a:민법", "a:민법:1", "x:민법:100", "p:지방법원:1:2001-01-01", "a:민법:100\n", None, 3, "a:" + "가" * 81 + ":100"):
+        self.assertEqual(parse_ref("a:표준시에 관한 법률:1")["sort"], 1)          # 조문 번호가 없는 법의 전문
+        for bad in ("", "a:민법", "a:민법:12", "x:민법:100", "p:지방법원:1:2001-01-01", "a:민법:100\n", None, 3, "a:" + "가" * 201 + ":100"):
             with self.subTest(bad), self.assertRaises(StudyError):
                 parse_ref(bad)
 
@@ -108,6 +109,39 @@ class Records(StudyCase):
 
 
 class Review(StudyCase):
+    def test_what_cannot_be_opened_steps_aside(self):
+        """자료가 바뀌어 없어진 조문은 하루 상한과 개수를 차지하지 않고, 기록은 그대로 남는다."""
+        lost = [f"a:없는 법:{n * 100}" for n in range(1, DAILY_CAP + SESSION_SIZE + 2)]
+        for ref in (*lost, A, B):
+            self.db.add_review(ref)
+        self.db._con.execute("UPDATE review_items SET due_on='2026-12-01', interval_days=100 WHERE ref LIKE 'a:없는 법:%'")
+        self.db._con.execute("UPDATE review_items SET due_on='2026-12-01', interval_days=1 WHERE ref=?", (A,))
+        self.db._con.execute("UPDATE review_items SET paused=1 WHERE ref=?", (lost[0],))
+        self.db._con.execute("UPDATE review_items SET due_on='2099-01-01' WHERE ref=?", (lost[1],))
+        self.db._con.execute("UPDATE review_items SET due_on='2099-01-02' WHERE ref=?", (B,))
+        self.db.put_note(lost[2], "남길 메모", None)
+        q = self.db.queue(opens=lambda ref: "없는" not in ref)
+        self.assertEqual(([r["ref"] for r in q["items"]], q["due"], q["next_due"], q["capped"], q["paused"]), ([A], 1, "2099-01-02", False, []))
+        self.assertEqual({r["ref"] for r in q["gone"]}, set(lost) - {lost[1]})                # 아직 날이 아닌 것은 그날 알린다
+        self.assertEqual(q["total"], len(lost) + 2)
+        self.assertEqual(q["skipped"], 0)
+        # 하루 상한에 한 자리만 남았을 때, 펼치지 못해 건너뛴 것이 그 자리를 다시 차지하지 않는다
+        for n in range(1, DAILY_CAP):
+            self.db._con.execute("INSERT INTO review_log(ref,grade,day,at,before) VALUES(?,'sure',?,'','{}')", (f"a:민법:{n * 100 + 7}", self.day.isoformat()))
+        self.db._con.execute("UPDATE review_items SET due_on='2026-12-01', interval_days=1 WHERE ref=?", (B,))
+        opens = lambda ref: "없는" not in ref  # noqa: E731
+        first = self.db.queue(opens=opens)
+        self.assertEqual((len(first["items"]), first["due"]), (1, 2))
+        stuck = first["items"][0]["ref"]
+        then = self.db.queue(opens=opens, skip={stuck})
+        self.assertEqual(([r["ref"] for r in then["items"]], then["due"], then["skipped"]), ([({A, B} - {stuck}).pop()], 1, 1))
+        done = self.db.queue(opens=opens, skip={A, B})
+        self.assertEqual((done["items"], done["due"], done["capped"], done["skipped"]), ([], 0, False, 2))
+        self.assertEqual(self.db.queue(opens=opens)["due"], 2)                                 # 다시 열면 되돌아온다
+        self.assertTrue(self.db.remove_review(lost[2]))
+        self.assertEqual(self.db.mine(lost[2])["note"]["body"], "남길 메모")
+        self.assertEqual(self.db.queue()["gone"], [])
+
     def item(self, **k):
         return {"interval_days": 10, "growth": 2.0, "lapses": 0, "reps": 3, "last_day": (D0 - timedelta(10)).isoformat(), **k}
 

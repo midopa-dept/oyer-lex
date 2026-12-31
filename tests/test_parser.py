@@ -17,6 +17,10 @@ class ArticleQuery(unittest.TestCase):
             q = p(text, default)
             self.assertEqual((q.kind, q.law, q.num, q.sub, q.para, q.item), ("article", law, num, sub, para, item))
 
+    def test_article_names(self):
+        from legal_text import article_name
+        self.assertEqual([article_name(*divmod(n, 100)) for n in (1, 100, 33503)], ["전문", "제1조", "제335조의3"])
+
     def test_shorthand(self):
         for t in ("민752", "민 752", "민법752", "민법 752", "민법 752조", "민법 제752조", "민법제752조", " 민752 ", "민법 제 752 조"):
             self.check(t, "민법", 752)

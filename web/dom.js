@@ -138,6 +138,11 @@ export const reviewNote = (a) => a.reviews?.length > 0 && h("div", { class: "war
   return [h("p", {}, reviewBadge(x.label), " ", x.decision ? h("a", { href: caseHref(x.decision), on: { click: leaveSheet } }, name) : name),
     h("p", {}, x.says), h("p", { class: "snip" }, x.note), x.aside && h("p", { class: "snip" }, x.aside)];
 }));
+/** 조문 하나를 펼쳐 보일 때 글보다 먼저 알릴 것 모두. 조문 화면과 복습이 같이 쓴다. */
+export const cautions = (a) => [
+  a.repealed_on && h("p", { class: "warn" }, `이 법은 ${day(a.repealed_on)}에 폐지되었습니다.`),
+  a.lapsed_on && h("p", { class: "meta" }, lapsedBadge(a.lapsed_on), ` ${day(a.lapsed_on)} 전까지 시행된 글입니다. 그 뒤의 판은 아직 수록하지 않았습니다.`),
+  pendingNote(a), reviewNote(a)];
 export const day = (iso) => (iso ? iso.slice(0, 10).split("-").map(Number).join(". ") + "." : "");
 export const artHref = (law, sort, para) => `#/a/${encodeURIComponent(law)}/${sort}${para ? `/${para}` : ""}`;
 export const caseHref = (c) => `#/case/${encodeURIComponent(c.court)}/${encodeURIComponent(c.case_no)}/${c.date}`;

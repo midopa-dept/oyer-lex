@@ -28,7 +28,7 @@ import config
 import download
 from export_md import export_markdown
 from legal_db import CHIPS, IndexMissing, IndexRefused, IndexSwapped, LegalDB, index_mark, mark_of
-from legal_text import cut_utf16
+from legal_text import article_name, cut_utf16
 from ox_cards import OxCards
 from study_db import Conflict, StudyDB, StudyError, parse_ref, reanchor
 
@@ -165,7 +165,7 @@ class App:
 
     # ── 읽기 ────────────────────────────────────────────────
     def home(self, p) -> dict:
-        q = self.study.queue()
+        q = self.study.queue(opens=self._opens)
         return {"chips": [{"short": s, "law": n} for s, n in CHIPS if n in self.legal.laws],
                 "recent": self._label(self.study.history("article", 12)), "due": q["due"], "status": self.legal.status(),
                 "meta": self.legal.freshness(), "kinds": self.legal.law_kinds(), "source_url": config.SOURCE_URL, "version": config.VERSION}
@@ -215,7 +215,7 @@ class App:
         limit = _int(p.get("limit", "20"), "limit")
         if start < 0 or end < 0 or not 1 <= limit <= STREAM_MAX or p.get("back", "0") not in ("0", "1"):
             raise ApiError(400, f"범위가 틀립니다. limit 은 1–{STREAM_MAX} 사이여야 합니다.")
-        r = self.legal.stream(p.get("name", "")[:80], start, end, limit, p.get("back") == "1")
+        r = self.legal.stream(p.get("name", "")[:200], start, end, limit, p.get("back") == "1")
         if r is None:
             raise ApiError(404, "그 법이 색인에 없습니다.")
         for a in r["items"]:
@@ -272,9 +272,14 @@ class App:
         return {k: self._label(v) for k, v in d.items()}
 
     def review(self, p) -> dict:
-        q = self.study.queue(p.get("extra") == "1")
-        q["items"], q["paused"] = self._label(q["items"]), self._label(q["paused"])
-        return q
+        q = self.study.queue(p.get("extra") == "1", self._opens, set(p.get("skip", "").split("\n")))
+        return {**q, **{k: self._label(q[k]) for k in ("items", "paused", "gone")}}
+
+    def _opens(self, ref: str) -> bool:
+        """이 조문이나 판례를 지금 자료로 열 수 있는가."""
+        r = parse_ref(ref)
+        found = self.legal.label(r["law"], r["sort"]) if r["type"] == "article" else self.legal.find_decision(r["court"], r["case_no"], r["date"])
+        return found is not None
 
     def _label(self, rows: list[dict]) -> list[dict]:
         out = []
@@ -282,10 +287,9 @@ class App:
             ref = parse_ref(r["ref"])
             if ref["type"] == "article":
                 lab = self.legal.label(ref["law"], ref["sort"])
-                num, sub = divmod(ref["sort"], 100)
-                ref["article"] = f"제{num}조" + (f"의{sub}" if sub else "")
+                ref["article"] = article_name(*divmod(ref["sort"], 100))
                 ref["title"] = lab["title"] if lab else None
-                ref["gone"] = lab is None
+                ref["gone"], ref["not_yet"] = lab is None, lab and lab["not_yet"]
             else:
                 row = self.legal.find_decision(ref["court"], ref["case_no"], ref["date"])
                 ref["name"] = row["case_name"] if row else None
@@ -295,7 +299,7 @@ class App:
 
     @staticmethod
     def _law_sort(p) -> tuple[str, int]:
-        return p.get("law", "")[:80], _int(p.get("sort"), "sort")
+        return p.get("law", "")[:200], _int(p.get("sort"), "sort")
 
     @staticmethod
     def _case(p) -> tuple[str, str, str]:
@@ -577,7 +581,7 @@ def main() -> int:
     ap.add_argument("--verbose", action="store_true", help="요청 경로를 기록한다(검색어는 적지 않는다)")
     ap.add_argument("--max-seconds", type=int, default=0, help="이 시간이 지나면 스스로 끝난다(시험용)")
     ap.add_argument("--index", type=Path, default=None, metavar="파일", help="내가 만든 검색 색인을 쓴다. OYER_LEX_INDEX_DB 와 같고, 공개한 것과 대조하지 않는다")
-    ap.add_argument("--with-archive", action="store_true", help="판결문 전문이 든 원본 DB(약 2.1 GB)가 없으면 그것도 받는다")
+    ap.add_argument("--with-archive", action="store_true", help="판결문 전문이 든 원본 DB(약 2.4 GB)가 없으면 그것도 받는다")
     ap.add_argument("--no-download", action="store_true", help="자료가 없어도 스스로 받지 않는다. OYER_NO_AUTO_DOWNLOAD=1 과 같다")
     ap.add_argument("--version", action="version", version=f"oyer-lex {config.VERSION}")
     a = ap.parse_args()

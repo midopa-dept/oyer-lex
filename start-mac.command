@@ -2,7 +2,7 @@
 # oyer-lex 실행기 (macOS). Finder 에서 두 번 눌러 켠다. 끄려면 이 창에서 Ctrl+C 를 누르거나 창을 닫는다.
 # 자료가 없으면 처음 한 번 스스로 받는다(download.py). 받는 주소와 SHA-256 은 그 파일에 박혀 있다.
 # ./start-mac.command --check         : 켜지 않고 Python 과 자료 파일만 확인한다. 받지도 않는다.
-# ./start-mac.command --with-archive  : 판결문 전문이 든 원본 DB(약 2.1 GB)까지 받고 켠다.
+# ./start-mac.command --with-archive  : 판결문 전문이 든 원본 DB(약 2.4 GB)까지 받고 켠다.
 # ./start-mac.command --no-download   : 자료가 없어도 받지 않는다. OYER_NO_AUTO_DOWNLOAD=1 과 같다.
 cd "$(dirname "$0")" || exit 1
 

@@ -49,7 +49,7 @@ class Readme(unittest.TestCase):
                 self.assertEqual((len(heads), heads[-1]), (3, stuck))
                 steps = first.split(f"## {heads[0]}\n")[1].split("\n## ")[0]
                 self.assertEqual(re.findall(r"(?m)^(\d)\. \*\*", steps), ["1", "2", "3"])
-                for word in ("python.org", "Download ZIP", "start-mac.command", "start-windows.bat", "511 MB", "Add python.exe to PATH"):
+                for word in ("python.org", "Download ZIP", "start-mac.command", "start-windows.bat", "704 MB", "Add python.exe to PATH"):
                     self.assertIn(word, steps)
                 self.assertIn("](docs/screenshot.png)", first.split(f"## {heads[1]}\n")[1].split("\n## ")[0])
                 self.assertLess(len(first.splitlines()), 45)
@@ -76,9 +76,9 @@ class Readme(unittest.TestCase):
     def test_what_is_said_below_the_line(self):
         """선언문은 라이선스가 아니라는 말, 결론 이름표의 성격, 표의 기준일, 새 옵션."""
         import constitutional
-        self.assertEqual(constitutional.AS_OF, "2026-12-30")
-        for name, words in {"README.md": ("라이선스가 아닙니다", "LICENSE를 따릅니다", "주문을 규칙으로 읽어 붙인 이름표", "2026년 12월 30일까지의 자료로 만든 표", "저절로 들어오지 않고", "실제로 바뀔 때만"),
-                            "README.en.md": ("It is not a license, and LICENSE governs", "a label read from the order by fixed rules", "records up to 30 December 2026", "not added automatically", "only when the text of that article really changes")}.items():
+        self.assertEqual(constitutional.AS_OF, "2026-12-31")
+        for name, words in {"README.md": ("라이선스가 아닙니다", "LICENSE를 따릅니다", "주문을 규칙으로 읽어 붙인 이름표", "2026년 12월 31일까지의 자료로 만든 표", "저절로 들어오지 않고", "실제로 바뀔 때만"),
+                            "README.en.md": ("It is not a license, and LICENSE governs", "a label read from the order by fixed rules", "records up to 31 December 2026", "not added automatically", "only when the text of that article really changes")}.items():
             with self.subTest(name):
                 later = (ROOT / name).read_text("utf-8").split("\n---\n")[1]
                 for word in (*words, "--trust", ".verified", "`start-windows.bat`", "https://huggingface.co/datasets/midopa-dept/oyer-bench"):

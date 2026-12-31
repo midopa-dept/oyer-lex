@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""색인을 안전하게 새로 만들고, 원하면 국가법령정보센터 Open API 로 새 자료를 받아 온다. 표준 라이브러리만 쓴다.
+"""색인을 안전하게 새로 만들고, 원하면 국가법령정보센터 Open API 로 새 판례를 받아 온다. 표준 라이브러리만 쓴다.
 
 Mode A (기본)
     python tools/refresh_db.py
@@ -12,6 +12,8 @@ Mode B
     원본 DB 는 고치지 않고 사본에 넣은 뒤, 색인까지 점검이 끝나면 함께 바꾼다(<원본>.prev 가 남는다).
     인증값(OC)은 --oc-file 이나 환경 변수 OPENLAW_OC 로만 받는다. 명령 인자로는 받지 않는다.
 
+Mode B 는 대법원 판례와 헌법재판소 결정만 받는다. 법령은 받지 않는다. 같은 공포본이라도 조문마다 시행일이 달라서, 시행일별로 받아
+본문의 시행일까지 맞춰 보지 않으면 아직 시행되지 않은 글이 지금 글에 섞인다. 법령은 새로 나온 자료 판으로 바꾼다.
 Mode B 는 뼈대다. 새 판례의 폐기·변경 표시와 반대의견 구간은 만들지 않는다. 그것까지 필요하면 oyer-harness 의
 수집기를 쓰고 이 도구는 Mode A 로만 돌린다.
 """
@@ -43,11 +45,9 @@ import build_index  # noqa: E402
 import config  # noqa: E402
 import pair_swap  # noqa: E402
 from legal_db import LegalDB  # noqa: E402
-from legal_text import LawNames, article_name, bigrams, find_cases, find_refs, squash  # noqa: E402
+from legal_text import LawNames, article_name, bigrams, find_cases, find_refs  # noqa: E402
 
 SMOKE_MS = 50.0
-# 한 번에 사라진 조문이 이보다 많으면(개수와 비율 둘 다 넘으면) 응답이 잘린 것으로 보고 멈춘다
-GONE_LIMIT = (20, 0.3)
 
 
 class RefreshError(RuntimeError):
@@ -381,110 +381,6 @@ def _store_raw(db: sqlite3.Connection, code: str, seq: str, raw: bytes, at: str)
     return digest, True
 
 
-# 법령
-
-def _units(jo: ET.Element) -> dict[str, dict]:
-    out: dict[str, dict] = {}
-    for u in jo.findall("조문단위"):
-        t = lambda k: (u.findtext(k) or "").strip()  # noqa: E731
-        num, branch = t("조문번호"), t("조문가지번호") or "0"
-        if t("조문여부") != "조문" or not num.isdigit() or not branch.isdigit():
-            continue
-        body = "\n".join(x for el in u.iter() if el.tag in ("조문내용", "항내용", "호내용", "목내용") and el.text
-                         for x in [html.unescape(el.text).strip()] if x)
-        if not body:
-            continue
-        label = article_name(int(num), int(branch))
-        eff = _iso(t("조문시행일자"))
-        # 같은 조가 시행일을 달리해 두 번 오면 앞선 것을 먼저 넣는다
-        out.setdefault(label, {"sort": int(num) * 100 + int(branch), "versions": []})["versions"].append(
-            (eff, t("조문제목") or None, body))
-    return out
-
-
-def _same_text(a: str, b: str) -> bool:
-    """띄어쓰기와 <개정 …> 같은 부기만 다른 글은 같은 글이다. 옛 수집본과 API 응답의 꼴 차이를 개정으로 보지 않는다."""
-    strip = lambda s: "".join(re.sub(r"<(?!삭제)[^<>]{0,80}>", "", s).split())  # noqa: E731
-    return strip(a) == strip(b)
-
-
-def _put_version(db, sid: int, label: str, sort: int, start: str, title, body: str, doc: dict) -> bool:
-    rows = db.execute("SELECT version_id, effective_from, effective_to, title, body FROM statute_versions "
-                      "WHERE statute_id=? AND article=? ORDER BY effective_from", (sid, label)).fetchall()
-    now = next((r for r in rows if r[1] <= start and (r[2] is None or r[2] > start)), None)
-    if now and _same_text(now[4], body):
-        return False
-    later = next((r[1] for r in rows if r[1] > start), None)
-    values = (title, body, hashlib.sha256(body.encode()).hexdigest(), doc["promulgated_on"], doc["law_no"],
-              doc["revision_kind"], doc["raw_sha256"])
-    if now and now[1] == start:
-        db.execute("UPDATE statute_versions SET title=?, body=?, body_sha256=?, promulgated_on=?, law_no=?, "
-                   "revision_kind=?, raw_sha256=? WHERE version_id=?", (*values, now[0]))
-        return True
-    end = min((x for x in (later, now[2] if now else None) if x), default=None)
-    if now:
-        db.execute("UPDATE statute_versions SET effective_to=? WHERE version_id=?", (start, now[0]))
-    db.execute("INSERT INTO statute_versions(statute_id, article, sort, effective_from, effective_to, title, body, "
-               "body_sha256, promulgated_on, law_no, revision_kind, raw_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-               (sid, label, sort, start, end, *values))
-    return True
-
-
-def fetch_statutes(db, client: OpenLaw, since: str, today: str, all_laws: bool, at: str, report: dict) -> None:
-    known_id = dict(db.execute("SELECT law_id, statute_id FROM statutes WHERE law_id IS NOT NULL"))
-    known_name = {squash(n): i for i, n in db.execute("SELECT statute_id, name FROM statutes")}
-    rows = client.rows({"target": "law", "efYd": f"{since}~{today}".replace("-", "")}, "LawSearch", "law")
-    for row in sorted(rows, key=lambda r: (r.findtext("시행일자") or "")):
-        mst = (row.findtext("법령일련번호") or "").strip()
-        law_id = (row.findtext("법령ID") or "").strip()
-        name = html.unescape(row.findtext("법령명한글") or "").strip()
-        sid = known_id.get(law_id) or known_name.get(squash(name))
-        if not mst.isdigit() or not law_id or not name:
-            report["skipped"] += 1
-            continue
-        if sid is None and not all_laws:
-            continue
-        got = client.get("lawService.do", {"target": "law", "MST": mst}, "법령")
-        if got is None:
-            report["skipped"] += 1
-            continue
-        root, raw = got
-        info, jo = root.find("기본정보"), root.find("조문")
-        units = _units(jo) if jo is not None else {}
-        eff = _iso(info.findtext("시행일자")) if info is not None else None
-        if not units or not eff:
-            raise RefreshError(f"법령 본문에 조문이나 시행일자가 없다: MST {mst}")
-        t = lambda k: (info.findtext(k) or "").strip() or None  # noqa: E731
-        digest, _ = _store_raw(db, "law.go.kr/law", f"{law_id}@{mst}@{eff}", raw, at)
-        doc = {"promulgated_on": _iso(t("공포일자")), "law_no": t("공포번호"), "revision_kind": t("제개정구분"),
-               "raw_sha256": digest}
-        if sid is None:
-            sid = db.execute("INSERT INTO statutes(law_id, name, kind) VALUES(?,?,?)",
-                             (law_id, name, t("법종구분") or (row.findtext("법령구분명") or "법률").strip())).lastrowid
-            known_id[law_id] = known_name[squash(name)] = sid
-            report["new_laws"] += 1
-        db.execute("INSERT OR IGNORE INTO statute_names(alias_key, statute_id) VALUES(?,?)", (squash(name), sid))
-        changed = 0
-        for label, unit in units.items():
-            for art_eff, title, body in sorted(unit["versions"], key=lambda v: v[0] or ""):
-                start = art_eff if art_eff and art_eff > eff else eff
-                changed += _put_version(db, sid, label, unit["sort"], start, title, body, doc)
-        # 새 판에 없는 조는 그날부터 끝난 것으로 본다
-        gone = db.execute("SELECT version_id, article FROM statute_versions WHERE statute_id=? AND effective_from<? "
-                          "AND (effective_to IS NULL OR effective_to>?)", (sid, eff, eff)).fetchall()
-        kind = doc["revision_kind"] or ""
-        missing = [version_id for version_id, label in gone if label not in units]
-        least, ratio = GONE_LIMIT
-        if len(missing) > least and len(missing) > ratio * len(gone) and not re.search(r"전부개정|폐지", kind):
-            raise RefreshError(f"법령 본문에서 조문 {len(missing)}개가 한꺼번에 사라졌다(MST {mst}). 응답을 확인한다")
-        for version_id in missing:
-            db.execute("UPDATE statute_versions SET effective_to=? WHERE version_id=?", (eff, version_id))
-            changed += 1
-        if kind.endswith("폐지"):
-            db.execute("UPDATE statutes SET repealed_on=? WHERE statute_id=?", (eff, sid))
-        report["article_changes"] += changed
-
-
 # 판례
 
 def _items(text: str | None) -> dict[int, str]:
@@ -594,14 +490,13 @@ def plan(index: Path, since: str | None, lookback_days: int, today: str) -> dict
     if since:
         if _iso(since) != since:
             raise RefreshError("--since 는 YYYY-MM-DD 다")
-        return {"statute_since": since, "case_since": since}
+        return {"case_since": since}
     try:
         with contextlib.closing(_ro(index)) as ix:
             meta = dict(ix.execute("SELECT k, v FROM meta"))
-        statute, case = meta["statute_cutoff"], meta["case_cutoff"]
-        back = lambda d, n: (date.fromisoformat(min(d, today)) - timedelta(days=n)).isoformat()  # noqa: E731
+        last = min(meta["case_cutoff"], today)
         # 판례는 선고 뒤 한참 지나 공개되기도 해서 넉넉히 겹쳐 받는다. 이미 있는 것은 본문을 다시 받지 않는다.
-        return {"statute_since": back(statute, 30), "case_since": back(case, lookback_days)}
+        return {"case_since": (date.fromisoformat(last) - timedelta(days=lookback_days)).isoformat()}
     except (sqlite3.Error, KeyError, ValueError):
         raise RefreshError("색인에서 기준일을 읽을 수 없다. --since YYYY-MM-DD 를 준다") from None
 
@@ -613,26 +508,25 @@ def _copy_archive(src: Path, dst: Path) -> None:
         b.execute("PRAGMA journal_mode=DELETE")
 
 
-def fetch_and_refresh(archive: Path, out: Path, today: str, client: OpenLaw, since: dict, all_laws: bool = False,
+def fetch_and_refresh(archive: Path, out: Path, today: str, client: OpenLaw, since: dict,
                       public_clean: bool = True, exclude_source_ids=(), say=print) -> dict:
     config.check_distinct(원본=archive, 색인=out, 학습기록=config.STUDY_DB)
     pair_swap.recover(out, say)
     _check_archive_quiet(archive)
     mark = build_index.stat_mark(archive)
     work = Path(f"{archive}.building.{os.getpid()}")
-    report = {"new_laws": 0, "article_changes": 0, "new_decisions": 0, "replaced_decisions": 0, "skipped": 0}
+    report = {"new_decisions": 0, "replaced_decisions": 0, "skipped": 0}
     at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         say("원본 DB 를 사본에 옮긴다")
         _copy_archive(archive, work)
         with contextlib.closing(sqlite3.connect(work)) as db:
-            fetch_statutes(db, client, since["statute_since"], today, all_laws, at, report)
             fetch_decisions(db, client, since["case_since"], today, at, report)
             db.commit()
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise RefreshError("원본 사본의 quick_check 실패")
         report["calls"] = client.calls
-        changed = sum(report[k] for k in ("new_laws", "article_changes", "new_decisions", "replaced_decisions"))
+        changed = sum(report[k] for k in ("new_decisions", "replaced_decisions"))
         if not changed:
             say("새로 반영할 것이 없다. 원본과 색인은 그대로다")
             return {**report, "swapped": False}
@@ -659,18 +553,17 @@ def main(argv=None, opener=None) -> int:
     ap.add_argument("--today", default=config.today_kst())
     ap.add_argument("--public-clean", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--exclude-source-id", type=int, action="append", default=[], metavar="N")
-    ap.add_argument("--fetch-openlaw", action="store_true", help="Open API 로 새 법령·판례를 받는다(Mode B)")
+    ap.add_argument("--fetch-openlaw", action="store_true", help="Open API 로 새 판례를 받는다(Mode B). 법령은 받지 않는다")
     ap.add_argument("--oc-file", type=Path, help="인증값 한 줄이 든 0600 파일")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="계획만 보인다(Mode B 의 기본값)")
     mode.add_argument("--execute", action="store_true", help="Mode B 를 실제로 돌린다")
     ap.add_argument("--since", help="이 날부터 받는다(YYYY-MM-DD)")
     ap.add_argument("--lookback-days", type=int, default=180)
-    ap.add_argument("--all-laws", action="store_true", help="원본에 없는 법령도 받는다")
     ap.add_argument("--max-calls", type=int, default=3000)
     a = ap.parse_args(argv)
-    if not a.fetch_openlaw and (a.oc_file or a.execute or a.since or a.all_laws):
-        ap.error("--oc-file, --execute, --since, --all-laws 는 --fetch-openlaw 와 함께 쓴다")
+    if not a.fetch_openlaw and (a.oc_file or a.execute or a.since):
+        ap.error("--oc-file, --execute, --since 는 --fetch-openlaw 와 함께 쓴다")
     if a.exclude_source_id and not a.public_clean:
         ap.error("--exclude-source-id 는 --no-public-clean 과 함께 쓸 수 없다")
     a.out = a.out or config.build_target()
@@ -688,14 +581,12 @@ def main(argv=None, opener=None) -> int:
             since = plan(a.out if a.out.exists() else config.INDEX_DB, a.since, a.lookback_days, a.today)
             oc = load_oc(a.oc_file)
             if not a.execute:
-                print(json.dumps({"dry_run": True, **since, "until": a.today, "targets": ["law", "prec", "detc"],
-                                  "all_laws": a.all_laws, "max_calls": a.max_calls,
+                print(json.dumps({"dry_run": True, **since, "until": a.today, "targets": ["prec", "detc"], "max_calls": a.max_calls,
                                   "note": "망을 쓰지 않았고 아무것도 바꾸지 않았다. --execute 를 붙이면 돌린다"},
                                  ensure_ascii=False))
                 return 0
             client = OpenLaw(oc, opener=opener, max_calls=a.max_calls)
-            result = fetch_and_refresh(a.archive, a.out, a.today, client, since, a.all_laws,
-                                       a.public_clean, a.exclude_source_id)
+            result = fetch_and_refresh(a.archive, a.out, a.today, client, since, a.public_clean, a.exclude_source_id)
         print(json.dumps(result, ensure_ascii=False))
         if hint := build_index.unused(a.out) if a.out.exists() else "":
             print(hint, file=sys.stderr)

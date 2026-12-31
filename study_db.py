@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS reading(ref TEXT PRIMARY KEY, sec INTEGER NOT NULL, p
   at TEXT NOT NULL) WITHOUT ROWID;
 """
 
-_REF = re.compile(r"^(?:a:(?P<law>[^:\n]{1,80}):(?P<sort>0|\d{3,7})|p:(?P<court>대법원|헌법재판소):(?P<no>[^:\n]{3,200}):(?P<date>\d{4}-\d\d-\d\d))\Z")
+_REF = re.compile(r"^(?:a:(?P<law>[^:\n]{1,200}):(?P<sort>0|1|\d{3,7})|p:(?P<court>대법원|헌법재판소):(?P<no>[^:\n]{3,200}):(?P<date>\d{4}-\d\d-\d\d))\Z")
 
 
 class StudyError(ValueError):
@@ -261,18 +261,28 @@ class StudyDB:
             return c.execute("UPDATE review_items SET paused=0, lapses=0, interval_days=1, growth=2.2, due_on=? WHERE ref=? AND paused=1",
                              (due, ref)).rowcount > 0
 
-    def queue(self, extra: bool = False) -> dict:
-        """오늘 볼 것. 밀렸으면 아직 기억이 남았을 것(간격에 비해 덜 늦은 것)부터 낸다."""
+    def queue(self, extra: bool = False, opens=lambda ref: True, skip=()) -> dict:
+        """오늘 볼 것. 밀렸으면 아직 기억이 남았을 것(간격에 비해 덜 늦은 것)부터 낸다.
+
+        지금 자료로 열 수 없는 것(opens 가 거짓)은 개수와 하루 상한을 세기 전에 gone 으로 따로 뺀다. 기록은 지우지 않는다.
+        이번 복습에서 펼치지 못해 건너뛴 것(skip)도 자리를 채우기 전에 빼서, 뒤의 것이 막히지 않게 한다. 판정은 남기지 않는다.
+        """
         today = self.today()
         rows = self._all("SELECT * FROM review_items WHERE paused=0 AND due_on<=?", (today.isoformat(),))
+        gone = [r for r in rows if not opens(r["ref"])]
+        rows = [r for r in rows if r not in gone]
+        skipped = sum(r["ref"] in skip for r in rows)
+        rows = [r for r in rows if r["ref"] not in skip]
         rows.sort(key=lambda r: ((today - date.fromisoformat(r["due_on"])).days / r["interval_days"], r["due_on"], r["ref"]))
         done = self._one("SELECT count(DISTINCT ref) n FROM review_log WHERE day=?", (today.isoformat(),))["n"]
         room = SESSION_SIZE if extra else max(0, min(SESSION_SIZE, DAILY_CAP - done))
-        nxt = self._one("SELECT min(due_on) d FROM review_items WHERE paused=0 AND due_on>?", (today.isoformat(),))["d"]
+        later = self._all("SELECT ref, due_on FROM review_items WHERE paused=0 AND due_on>? ORDER BY due_on", (today.isoformat(),))
+        nxt = next((r["due_on"] for r in later if opens(r["ref"])), None)
+        paused = self._all("SELECT * FROM review_items WHERE paused=1 ORDER BY due_on DESC")
+        gone += [r for r in paused if not opens(r["ref"])]
         total = self._one("SELECT count(*) n FROM review_items")["n"]
         return {"items": rows[:room], "due": len(rows), "done_today": done, "next_due": nxt, "total": total,
-                "capped": bool(rows) and room == 0,
-                "paused": self._all("SELECT * FROM review_items WHERE paused=1 ORDER BY due_on DESC")}
+                "capped": bool(rows) and room == 0, "skipped": skipped, "gone": gone, "paused": [r for r in paused if r not in gone]}
 
     def grade(self, ref: str, grade: str) -> dict:
         today = self.today()

@@ -98,7 +98,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(x["sort"], x["not_yet"]) for x in db.search("처음 생길")["articles"]], [(300, "2027-01-01")])        # 색인에 있는 글은 날짜를 달아 찾아 준다
 
 
-@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 510_529_536, "공개한 색인과 원본이 없다")
+@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 704_380_928, "공개한 색인과 원본이 없다")
 class Real(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -106,19 +106,15 @@ class Real(unittest.TestCase):
         cls.addClassCleanup(cls.db.close)
 
     def test_an_untouched_article_has_no_banner(self):
-        """민사소송법 제187조. 색인에는 2028-03-01 판이 따로 있지만 글은 한 글자도 다르지 않다."""
-        with self.db._ix.get() as c:
-            law_id = self.db.laws["민사소송법"]["law_id"]
-            rows = c.execute("SELECT title, body, effective_from FROM articles WHERE law_id=? AND sort=18700 ORDER BY effective_from", (law_id,)).fetchall()
-        self.assertEqual([r["effective_from"] for r in rows], ["2026-10-02", "2028-03-01"])
-        self.assertEqual(tuple(rows[0])[:2], tuple(rows[1])[:2])
+        """민사소송법 제187조. 2028-03-01 에 시행될 판이 따로 있지만 이 조문의 글은 그대로다."""
         a = self.db.article("민사소송법", 18700)
         self.assertNotIn("upcoming", a)
-        h = self.db.history("민사소송법", 18700)
-        self.assertEqual(([v["state"] for v in h["versions"]], a["versions"]), (["now", "past"], 2))
+        self.assertFalse(a["not_yet"])
+        self.assertNotIn("future", [v["state"] for v in self.db.history("민사소송법", 18700)["versions"]])
 
     def test_a_real_change_still_has_one(self):
-        for law, sort, day, word in (("민사소송법", 18200, "2028-03-01", None), ("상법", 34200, "2027-01-01", None), ("형사소송법", 5902, "2027-12-31", None)):
+        for law, sort, day in (("근로기준법", 6000, "2027-06-10"), ("국가유공자 등 예우 및 지원에 관한 법률", 1300, "2027-01-01"),
+                               ("기후위기 대응을 위한 탄소중립ㆍ녹색성장 기본법", 800, "2027-03-09")):
             with self.subTest(f"{law} {sort}"):
                 a = self.db.article(law, sort)
                 self.assertEqual(a["upcoming"]["effective_from"], day)
@@ -138,13 +134,14 @@ class Real(unittest.TestCase):
                     before = [now, *ahead][ahead.index(turns[0])]
                     self.assertFalse(same_text(before, turns[0]))
         self.assertGreater(kept, 2000)
-        self.assertGreater(dropped, 19_000)                                   # 이만큼이 헛되이 떠 있었다
+        self.assertGreater(dropped, 100)                                      # 판은 따로 있지만 글이 같아 알리지 않은 것
 
-    def test_annual_leave_is_not_called_new(self):
+    def test_annual_leave_shows_the_text_in_force(self):
+        """근로기준법 제60조. 앞 판의 자료에는 시행 예정인 글만 있었다."""
         a = self.db.article("근로기준법", 6000)
-        self.assertEqual((a["not_yet"], a["effective_from"], a["before"]["effective_from"]), (True, "2027-01-01", "2024-10-22"))
+        self.assertEqual((a["not_yet"], a["effective_from"]), (False, "2026-12-10"))
         first = self.db.search("연차 유급휴가")["articles"][0]
-        self.assertEqual((first["law"], first["sort"], first["not_yet"]), ("근로기준법", 6000, "2027-01-01"))
+        self.assertEqual((first["law"], first["sort"], first.get("not_yet")), ("근로기준법", 6000, None))
 
 
 if __name__ == "__main__":

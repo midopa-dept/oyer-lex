@@ -541,6 +541,7 @@ class OldRecords(unittest.TestCase):
         self.assertEqual(find_refs("민법 제107조의100을 본다", names, None), [])
         self.assertIsNone(build_index._sort_of("제107조의100"))
         self.assertEqual(build_index._sort_of("제107조의99"), 10799)
+        self.assertEqual(build_index._sort_of("전문"), 1)
 
 
 if __name__ == "__main__":

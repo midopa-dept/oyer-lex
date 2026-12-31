@@ -1,5 +1,6 @@
 """자료의 빈틈을 숨기지 않는지: 끊긴 시행 기간, 약칭, 나뉘지 않은 의견, 법원별 기준일, 같은 원본의 사본, 실행기."""
 import contextlib
+import datetime as dt
 import json
 import os
 import re
@@ -109,6 +110,23 @@ class Lapsed(Built):
         self.assertEqual([x["sort"] for x in db.law_toc("전부 바뀐 법")["items"]], [100])
         self.assertIsNone(db.article("전부 바뀐 법", 900))
         self.assertIsNone(db.law_toc("전부 바뀐 법")["lapsed"])
+
+    EDITIONS = "CREATE TABLE statute_editions(statute_id INTEGER, effective_from TEXT, raw_sha256 TEXT)"
+
+    def edition(self, *days):
+        with contextlib.closing(sqlite3.connect(self.archive)) as con, con:
+            con.execute(self.EDITIONS)
+            con.executemany("INSERT INTO statute_editions VALUES(5,?,?)", [(d, f"판{d}") for d in days])
+
+    def test_articles_only_removed_by_a_received_edition_do_not_linger(self):
+        # 조문을 없애기만 한 개정: 그날 새로 시작하는 조문은 없지만 판은 받았다
+        self.edition("2020-01-01", "2027-02-05")
+        self.assertIsNotNone(self.build(read_on="2027-02-04").article("끊긴 법", 100))
+        self.assertIsNone(self.build("2028-01-01").article("끊긴 법", 100))
+
+    def test_an_edition_before_the_end_leaves_the_gap_marked(self):
+        self.edition("2020-01-01", "2026-06-01")
+        self.look(self.build("2028-01-01"), "2027-02-05")
 
     def test_repealed_law_is_not_revived(self):
         db = self.build()
@@ -458,9 +476,9 @@ class Launching(Built):
             self.assertTrue(runs, name)
             for line in runs:
                 self.assertIn("--public-clean", line)
-            for count in ("2,066", "95,477", "28,690", "93,010", "1,135"):
+            for count in ("5,574", "203,486", "5,332", "93,010", "1,951"):
                 self.assertIn(count, text)
-            for old in ("31,435", "30,680", "486", "755", "177"):
+            for old in ("31,435", "30,680", "2,066", "95,477", "28,690", "1,135"):
                 self.assertNotIn(old, text)
 
 
@@ -503,18 +521,18 @@ class RealCallers(unittest.TestCase):
 
 @needs_real
 class Real(ServerCase):
-    def test_only_the_law_without_a_newer_version_is_marked(self):
+    def test_law_whose_text_ends_is_marked_from_that_day(self):
+        """폐지되거나 새 판본을 못 실은 법은 그날부터 '시행일 경과'다. 어느 법인지는 원본마다 달라 색인에서 읽는다."""
         with contextlib.closing(sqlite3.connect(config.INDEX_DB)) as con:
-            rows = con.execute("SELECT DISTINCT l.name FROM articles JOIN laws l USING(law_id) WHERE lapses_on<=?", (config.today_kst(),)).fetchall()
-            past = con.execute("SELECT DISTINCT l.name FROM articles JOIN laws l USING(law_id) WHERE lapses_on<='2026-12-30'").fetchall()
-            soon = con.execute("SELECT count(DISTINCT law_id) FROM articles WHERE lapses_on>'2026-12-30'").fetchone()[0]
-        self.assertEqual(past, [("이자제한법 제2조제1항의 최고이자율에 관한 규정",)])
-        self.assertIn(past[0], rows)
-        self.assertGreaterEqual(soon, 20)                                 # 법령 486개를 실은 원본에서는 68개, 2,066개를 실은 원본에서는 35개다
-        self.assertNotIn(("독점규제 및 공정거래에 관한 법률",), rows)
-        toc = self.ok("GET", "/api/law?name=%EC%9D%B4%EC%9E%90%EC%A0%9C%ED%95%9C%EB%B2%95%20%EC%A0%9C2%EC%A1%B0%EC%A0%9C1%ED%95%AD%EC%9D%98%20"
-                      "%EC%B5%9C%EA%B3%A0%EC%9D%B4%EC%9E%90%EC%9C%A8%EC%97%90%20%EA%B4%80%ED%95%9C%20%EA%B7%9C%EC%A0%95")
-        self.assertEqual(toc["lapsed"], {"count": 1, "on": "2018-02-08"})
+            ends = con.execute("SELECT l.name, min(lapses_on), max(lapses_on), count(*) FROM articles JOIN laws l USING(law_id) WHERE lapses_on IS NOT NULL GROUP BY law_id").fetchall()
+        self.assertEqual([x for x in ends if x[1] <= "2026-12-31"], [])      # 시행일 기준으로 다시 받은 원본에는 이미 끊긴 법이 없다
+        whole = [(name, day) for name, day, last, _ in ends if day == last]
+        self.assertTrue(whole)
+        for name, day in whole[:5]:
+            before = (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+            for today, want in ((before, None), (day, day)):
+                with contextlib.closing(LegalDB(today=lambda: today)) as db:
+                    self.assertEqual((db.law_toc(name)["lapsed"] or {}).get("on"), want, (name, today))
 
     def test_no_law_goes_dark_in_2030(self):
         with contextlib.closing(LegalDB(today=lambda: "2030-01-01")) as db:

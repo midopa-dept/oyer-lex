@@ -74,7 +74,7 @@ export async function readView(main, law, at, range, alive) {
 
 /** 연속 통독에 없는 조문. 시행 전이면 시행일을, 아니면 없다는 것을 적는다. */
 async function missing(law, sort) {
-  const name = `제${Math.floor(sort / 100)}조${sort % 100 ? `의${sort % 100}` : ""}`;
+  const name = sort < 100 ? "전문" : `제${Math.floor(sort / 100)}조${sort % 100 ? `의${sort % 100}` : ""}`;
   const a = await get("/api/article", { law, sort }).catch(() => null);
   const pending = !!a?.not_yet;
   return { name, pending, text: pending ? `${name}는 아직 시행 전이라 연속 통독에 없습니다. ${day(a.effective_from)}부터 시행합니다.`

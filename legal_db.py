@@ -288,12 +288,14 @@ class LegalDB:
             return self._row(c, info["law_id"], sort) is not None
 
     def label(self, law: str, sort: int) -> dict | None:
+        """목록에 적을 이름. 지금 시행 중인 글이 없고 앞으로 시행될 글만 있으면 그 글의 이름과 시행일(not_yet)을 준다. 둘 다 없으면 None."""
         info = self.laws.get(law)
         if not info:
             return None
         with self._ix.get() as c:
-            r = self._row(c, info["law_id"], sort)
-        return {"law": law, "sort": sort, "article": r["article"], "title": r["title"]} if r else None
+            now = self._row(c, info["law_id"], sort)
+            r = now or next(iter(self._ahead(c, info["law_id"], sort)), None)
+        return {"law": law, "sort": sort, "article": r["article"], "title": r["title"], "not_yet": None if now else r["effective_from"]} if r else None
 
     def article(self, law: str, sort: int, brief: bool = False) -> dict | None:
         info = self.laws.get(law)

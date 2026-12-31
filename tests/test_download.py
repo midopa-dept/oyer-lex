@@ -294,12 +294,12 @@ class Refuse(Case):
 
 class Pinned(unittest.TestCase):
     def test_published_files(self):
-        base = "https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/"
+        base = "https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/v1.1.0/"
         a, b = download.INDEX, download.ARCHIVE
-        self.assertEqual((a.url, a.size, a.sha256), (base + "law_search.sqlite", 510_529_536, "278066672d521343a11322f883385e79865c6df566f97fbaebba05003d8cfbdc"))
-        self.assertEqual((b.url, b.size, b.sha256), (base + "legal_archive.public-clean.db", 2_132_684_800, "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81"))
+        self.assertEqual((a.url, a.size, a.sha256), (base + "law_search.sqlite", 704_380_928, "5ab4b3b750a4a925892d11019c1cfcd493fdc08b5ba0b9d362f5ba05e92e7ddb"))
+        self.assertEqual((b.url, b.size, b.sha256), (base + "legal_archive.public-clean.db", 2_411_286_528, "c059f4261f7372f7fb1428febe368215e4849f22a213f852c0a99cfc45a464c7"))
         self.assertEqual({a.name, b.name}, {"law_search.sqlite", "legal_archive.public-clean.db"})
-        self.assertEqual(config.VERSION, "1.0.3")
+        self.assertEqual(config.VERSION, "1.1.0")
 
     def test_only_the_standard_library(self):
         names = set(re.findall(r"^\s*(?:from|import) (\w+)", (ROOT / "download.py").read_text("utf-8"), re.M))

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """법령·판례 자료를 받아 data/ 에 놓는다. 표준 라이브러리만 쓴다.
 
-    python3 -B download.py                  검색 색인(약 511 MB)
-    python3 -B download.py --with-archive   판결문 전문이 든 원본 DB(약 2.1 GB)까지
+    python3 -B download.py                  검색 색인(약 704 MB)
+    python3 -B download.py --with-archive   판결문 전문이 든 원본 DB(약 2.4 GB)까지
     python3 -B download.py --verify         받지 않고, 이미 있는 파일이 공개한 것과 같은지만 본다
     python3 -B download.py --trust          data/ 의 원본 DB 를 내가 고친 것으로 적어 두고 그대로 쓴다
 
@@ -66,11 +66,11 @@ class Asset:
     what: str
 
 
-_BASE = "https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/"
-INDEX = Asset("law_search.sqlite", _BASE + "law_search.sqlite", 510_529_536,
-              "278066672d521343a11322f883385e79865c6df566f97fbaebba05003d8cfbdc", "검색 색인 / search index")
-ARCHIVE = Asset("legal_archive.public-clean.db", _BASE + "legal_archive.public-clean.db", 2_132_684_800,
-                "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81", "판결문 전문 / full-text archive")
+_BASE = "https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/v1.1.0/"
+INDEX = Asset("law_search.sqlite", _BASE + "law_search.sqlite", 704_380_928,
+              "5ab4b3b750a4a925892d11019c1cfcd493fdc08b5ba0b9d362f5ba05e92e7ddb", "검색 색인 / search index")
+ARCHIVE = Asset("legal_archive.public-clean.db", _BASE + "legal_archive.public-clean.db", 2_411_286_528,
+                "c059f4261f7372f7fb1428febe368215e4849f22a213f852c0a99cfc45a464c7", "판결문 전문 / full-text archive")
 
 
 class DownloadError(RuntimeError):
@@ -806,11 +806,23 @@ def damaged(out=None) -> list[Asset]:
     return [a for a, path in published_places() if checked(a, path, out) is None]
 
 
+OLD_SIZES = {"law_search.sqlite": 510_529_536, "legal_archive.public-clean.db": 2_132_684_800}      # 1.0.0–1.0.3 이 받던 자료
+
+
 def refuse_damaged(out) -> bool:
     """써서는 안 되는 파일이 있으면 까닭과 할 일을 말하고 True."""
     bad = damaged(out)
     if not bad:
         return False
+    places = {a: path for a, path in published_places()}
+    if all(a in places and OLD_SIZES.get(a.name) not in (None, a.size) and places[a].stat().st_size == OLD_SIZES[a.name] for a in bad):
+        print(f"\n자료가 앞 판의 것이라 켜지 않았습니다: {', '.join(a.name for a in bad)}\n"
+              "  이 판은 새로 받은 법령 자료를 씁니다. data 폴더에서 이 파일을 다른 곳으로 옮긴 뒤 다시 켜면 새 자료를 받습니다.\n"
+              "  파일은 그대로 두었습니다. 메모와 복습 기록은 다른 파일(study_state.sqlite)에 있어 그대로 이어집니다.\n"
+              "  직접 갱신한 원본이면 python3 -B download.py --trust 를 한 번 실행한 뒤 켜세요.\n"
+              "  This data file belongs to an earlier release and was left untouched. Move it out of the data folder and start again to download the new one. "
+              "Your notes are in study_state.sqlite and are kept.", file=out, flush=True)
+        return True
     print(f"\n자료 파일이 공개한 것과 달라 켜지 않았습니다: {', '.join(a.name for a in bad)}\n"
           "  받다가 끊겼거나 디스크에서 손상된 파일일 수 있습니다. 파일은 그대로 두었습니다.\n"
           "  data 폴더에서 그 파일을 다른 곳으로 옮긴 뒤 다시 켜면 새로 받습니다.", file=out)
@@ -909,7 +921,7 @@ def trust(out=None) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="oyer-lex 자료 받기 / download the oyer-lex data files", allow_abbrev=False)
-    ap.add_argument("--with-archive", action="store_true", help="판결문 전문이 든 원본 DB(약 2.1 GB)도 받는다")
+    ap.add_argument("--with-archive", action="store_true", help="판결문 전문이 든 원본 DB(약 2.4 GB)도 받는다")
     ap.add_argument("--auto", action="store_true", help="실행기가 부르는 방식. OYER_NO_AUTO_DOWNLOAD 를 따른다")
     ap.add_argument("--no-download", action="store_true", help="받지 않는다. 자료가 있으면 0, 없으면 3 으로 끝난다")
     ap.add_argument("--verify", action="store_true", help="받지 않고 있는 파일의 SHA-256 을 확인한다")

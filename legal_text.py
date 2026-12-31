@@ -130,7 +130,7 @@ _ART_Q = re.compile(
 
 
 def article_name(num: int, sub: int | None = None) -> str:
-    return f"제{num}조" + (f"의{sub}" if sub else "")
+    return f"제{num}조" + (f"의{sub}" if sub else "") if num else "전문"      # 조문 번호가 없는 짧은 법은 전문 하나뿐이다
 
 
 DELETED = re.compile(r"^제\d+조(?:의\d+)?\s*삭제")
@@ -267,7 +267,7 @@ _BOX = "│┌┐└┘├┤┬┴┼─━┃|"
 def split_article(article: str, title: str | None, body: str) -> list[dict]:
     """조문 본문을 항·호·목 줄로 나눈다. {'mark','level','text','tags'} 의 목록."""
     text = body.replace("\r", "").replace("\\.", ".")
-    if text.startswith(article):                     # 조문마다 식을 새로 만들면 법이 많을 때 색인이 느려진다
+    if article != "전문" and text.startswith(article):                     # 조문마다 식을 새로 만들면 법이 많을 때 색인이 느려진다
         text = text[_HEAD_REST.match(text, len(article)).end():]
     if title and text.startswith(f"({title})"):
         text = text[len(title) + 2:]

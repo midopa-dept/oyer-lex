@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -14,6 +15,7 @@ from support import EVIL, ROOT, TODAY, ServerCase, build_index, make_archive
 from test_constitutional import COURT, TABLE, TURNS, small
 from test_reader_js import engine
 import constitutional
+from study_db import DAILY_CAP
 
 NEXT, LAST = "2027-03-01", 999999999
 LAPSED, PENDING = "시행일 경과 · 최신 원문 확인", "시행 예정"
@@ -76,6 +78,7 @@ class Element extends Node {
   put(at, kids) { for (const k of kids) { k.remove(); k.parent = this; this.childNodes.splice(at++, 0, k); } }
   append(...k) { this.put(this.childNodes.length, k); }
   prepend(...k) { this.put(0, k); }
+  replaceWith(...k) { this.before(...k); this.remove(); }
   after(...k) { this.parent.put(this.parent.childNodes.indexOf(this) + 1, k); }
   insertBefore(k, ref) { this.put(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, [k]); return k; }
   replaceChildren(...k) { for (const n of [...this.childNodes]) n.remove(); this.append(...k); }
@@ -307,6 +310,124 @@ class Screens(ServerCase):
                 self.assertIn(word, r["toast"])
                 self.assertEqual((r["button"], r["on"]), (button, on))
 
+    def test_review_goes_past_what_is_gone_and_warns(self):
+        """자료에서 없어진 조문이 앞의 것을 막지 않고, 펼친 글에는 조문 화면과 같은 알림이 붙는다."""
+        lost, ahead, over, live = "a:없는 법:100", "a:앞날법:202", "a:끊긴 법:200", "a:앞날법:300"
+        for ref in (lost, ahead, over, live):
+            self.ok("PUT", "/api/review-item", {"ref": ref, "cue": f"단서 {ref}"}) if ref != lost else self.app.study.add_review(lost, cue="단서 없는 것")
+            self.app.study.put_note(ref, f"메모 {ref}", None)
+        self.day[0] += timedelta(1)
+        q = self.ok("GET", "/api/review")
+        self.assertEqual((q["due"], [r["ref"] for r in q["gone"]]), (3, [lost]))
+        self.assertEqual({r["ref"]: r["target"]["not_yet"] for r in q["items"]}, {ahead: NEXT, over: None, live: None})
+        self.assertEqual(self.ok("GET", "/api/home")["due"], 3)
+        mine = {r["ref"]: r["target"] for r in self.ok("GET", "/api/mine")["notes"]}
+        self.assertEqual({k: (v["gone"], v["not_yet"], v["title"]) for k, v in mine.items()},
+                         {lost: (True, None, None), ahead: (False, NEXT, "가운데"), over: (False, None, "옛것"), live: (False, None, "보기")})
+        text = self.get("/api/export.md").body.decode()
+        for want in (f"## 앞날법 제2조의2(가운데) [{NEXT} 시행 예정]", "## 없는 법 제1조 [지금 자료에 없음]", "## 앞날법 제3조(보기)\n"):
+            self.assertIn(want, text)
+        law = {"repealed_on": "2027-01-31", "upcoming": {"effective_from": NEXT, "paras": [{"text": "바뀔 글이다."}], "reviews": []}}
+        answers = {"/api/review": [200, q], "/api/mine": [200, self.ok("GET", "/api/mine")], "/api/home": [200, self.ok("GET", "/api/home")]}
+        for r in q["items"]:
+            t = r["target"]
+            a = self.ok("GET", f"/api/article?{urlencode({'law': t['law'], 'sort': t['sort']})}")
+            answers[f"/api/article law={t['law']} sort={t['sort']}"] = [200, {**a, **law} if r["ref"] == live else a]
+        answers[f"/api/article law=앞날법 sort=202"] = [404, {"error": "그 조문이 색인에 없습니다."}] if self.broken else answers["/api/article law=앞날법 sort=202"]
+        script = r"""
+await import("./theme.js"); await import("./app.js"); await rest();
+const texts = (el, s) => [...el.querySelectorAll(s)].map((x) => x.textContent);
+const press = async (el, word) => { const b = el.querySelectorAll("button").find((x) => x.textContent === word); if (!b) throw new Error(word); await b.click(); await rest(); };
+say("notes", texts(await visit("#/mine/notes"), ".tlink"));
+const m = await visit("#/review");
+say("gone", { fold: texts(m, "summary"), rows: texts(m, "li") });
+const seen = [];
+for (let i = 0; i < 3; i++) {
+  const card = m.querySelector(".card"), cue = card.querySelector(".cue").textContent;
+  await press(card, "펼쳐 보기");
+  seen.push([cue, { warn: texts(card, ".warn"), badges: texts(card, ".badge"), folds: texts(card, "summary"), text: card.textContent, skip: texts(card, "button").includes("건너뛰기") }]);
+  await press(card, texts(card, "button").includes("건너뛰기") ? "건너뛰기" : "확실함");
+}
+say("cards", seen);
+say("end", m.querySelector(".card").textContent);
+await press(m, "복습에서 빼기");
+say("sent", { calls: calls.filter((x) => /review/.test(x)), rows: texts(m, "li") });
+"""
+        with tempfile.TemporaryDirectory(prefix="oyer-lex-") as tmp:
+            for f in (ROOT / "web").glob("*.js"):
+                shutil.copyfile(f, Path(tmp) / f.name)
+            (Path(tmp) / "package.json").write_text('{"type": "module"}', "utf-8")
+            (Path(tmp) / "main.js").write_text(f'const START = "#/s/", ANSWERS = {json.dumps(answers)};\n{DOM}\n{script}', "utf-8")
+            run = subprocess.run([*engine(), "main.js"], cwd=tmp, capture_output=True, encoding="utf-8", timeout=60)
+        seen = dict(json.loads(x) for x in run.stdout.splitlines() if x.startswith("["))
+        self.assertIn("sent", seen, run.stdout + run.stderr)
+        self.assertIn("없는 법 제1조색인에 없음", seen["notes"])
+        self.assertIn("앞날법 제2조의2가운데2027. 3. 1. 시행 예정", seen["notes"])
+        self.assertEqual(seen["gone"]["fold"], ["지금 자료에 없는 것 1개"])
+        self.assertIn("단서 없는 것", seen["gone"]["rows"][0])
+        cards = {k.split(":")[1] + k.split(":")[2]: v for k, v in seen["cards"]}
+        self.assertEqual(len(cards), 3)
+        self.assertIn(LAPSED, cards["끊긴 법200"]["badges"])
+        self.assertIn("전까지 시행된 글입니다.", cards["끊긴 법200"]["text"])
+        self.assertIn("2027. 1. 31.에 폐지되었습니다.", cards["앞날법300"]["warn"][0])
+        self.assertEqual(cards["앞날법300"]["folds"], ["2027. 3. 1.부터 바뀌는 조문"])
+        self.assertIn("이번 묶음을 마쳤습니다.", seen["end"])
+        pending = cards["앞날법202"]
+        if self.broken:
+            self.assertEqual((pending["skip"], pending["warn"]), (True, ["그 조문이 색인에 없습니다. 건너뛰기"]))
+        else:
+            self.assertEqual((pending["skip"], pending["badges"]), (False, [PENDING]))
+        self.assertEqual(seen["sent"]["rows"], [])
+        self.assertEqual(seen["sent"]["calls"].count("/api/review/grade"), 2 if self.broken else 3)
+
+    broken = False
+
+    def test_skipping_reaches_the_next_batch(self):
+        """한 묶음에 한 장뿐이고 그것이 펼쳐지지 않아도, 건너뛰면 다음 묶음에서 뒤의 카드가 나온다."""
+        bad, good = "a:앞날법:200", "a:앞날법:300"
+        for ref in (bad, good):
+            self.ok("PUT", "/api/review-item", {"ref": ref})
+        self.day[0] += timedelta(1)
+        with self.app.study._tx() as c:
+            c.executemany("INSERT INTO review_log(ref,grade,day,at,before) VALUES(?,'sure',?,'','{}')", [(f"a:민법:{n}", self.day[0].isoformat()) for n in range(100, 100 + DAILY_CAP - 1)])
+        ask = lambda *skip: self.ok("GET", f"/api/review?{urlencode({'skip': chr(10).join(skip)})}")  # noqa: E731
+        first = self.ok("GET", "/api/review")
+        self.assertEqual(([r["ref"] for r in first["items"]], first["due"]), ([bad], 2))
+        art = {s: self.ok("GET", f"/api/article?{urlencode({'law': '앞날법', 'sort': s})}") for s in (300,)}
+        answers = {"/api/home": [200, self.ok("GET", "/api/home")], "/api/review": [200, first], f"/api/review skip={bad}": [200, ask(bad)], f"/api/review skip={bad}\n{good}": [200, ask(bad, good)],
+                   "/api/article law=앞날법 sort=200": [404, {"error": "읽지 못했습니다."}], "/api/article law=앞날법 sort=300": [200, art[300]]}
+        script = r"""
+await import("./theme.js"); await import("./app.js"); await rest();
+const m = await visit("#/review"), seen = [];
+const press = async (word) => { const b = m.querySelectorAll("button").find((x) => x.textContent === word); if (!b) throw new Error(`${word} 없음: ${m.textContent}`); await b.click(); await rest(); };
+const card = () => m.querySelector(".cue").textContent;
+seen.push(card()); await press("펼쳐 보기"); await press("건너뛰기"); seen.push(m.querySelector(".card").textContent);
+await press("다음 묶음 보기"); seen.push(card()); await press("펼쳐 보기"); seen.push(m.querySelectorAll("button").map((x) => x.textContent)); await press("확실함");
+seen.push(m.querySelector(".card").textContent); await press("다시 해 보기"); seen.push(card());
+say("walk", seen); say("graded", calls.filter((x) => x === "/api/review/grade").length);
+"""
+        with tempfile.TemporaryDirectory(prefix="oyer-lex-") as tmp:
+            for f in (ROOT / "web").glob("*.js"):
+                shutil.copyfile(f, Path(tmp) / f.name)
+            (Path(tmp) / "package.json").write_text('{"type": "module"}', "utf-8")
+            (Path(tmp) / "main.js").write_text(f'const START = "#/s/", ANSWERS = {json.dumps(answers)};\n{DOM}\n{script}', "utf-8")
+            run = subprocess.run([*engine(), "main.js"], cwd=tmp, capture_output=True, encoding="utf-8", timeout=60)
+        seen = dict(json.loads(x) for x in run.stdout.splitlines() if x.startswith("["))
+        self.assertIn("graded", seen, run.stdout + run.stderr)
+        a, end, b, buttons, last, again = seen["walk"]
+        self.assertIn("제2조", a)
+        self.assertIn("건너뛴 것이 1개", end)
+        self.assertIn("제3조", b)
+        self.assertNotIn("건너뛰기", buttons)
+        self.assertIn("건너뛴 것이 1개", last)
+        self.assertNotIn("다음 묶음 보기", last)
+        self.assertIn("제2조", again)
+        self.assertEqual(seen["graded"], 1)
+
+    def test_a_card_that_fails_to_open_can_be_skipped(self):
+        self.broken = True
+        self.test_review_goes_past_what_is_gone_and_warns()
+
     def test_every_borrowed_article_carries_the_lapsed_badge(self):
         self.assertEqual(self.look("parent badges"), [])
         at_once = [["끊긴 법 제1조 옛것", [LAPSED]], ["끊긴 법 제2조 옛것", [LAPSED]], ["앞날법 제1조 보기", []]]
@@ -397,7 +518,7 @@ say("evil", { tags: [...new Set([...bad.walk()].map((x) => x.tagName))], count: 
         kinds = {x["kind"]: x["count"] for x in answers["/api/home"][1]["kinds"]}
         (to, said), = seen["every"]
         self.assertEqual(to, "#/laws")
-        self.assertTrue(said.startswith(f"법률 {kinds['법률']:,}개 전체 보기"), said)
+        self.assertTrue(said.startswith(f"법령 {sum(kinds.values()):,}개 전체 보기"), said)
         for kind, n in kinds.items():
             self.assertIn(f"{kind} {n:,}", said)
         known, dated, new, unknown = seen["pending"]

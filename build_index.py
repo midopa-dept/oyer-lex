@@ -198,8 +198,10 @@ def _fill(src: sqlite3.Connection, db: sqlite3.Connection, mark: str, today: str
     # 폐지되지 않은 법인데 마지막 판이 어느 날로 닫히고, 그날 이후에 시작하는 판이 그 법에 하나도 없으면 새 판을 아직 받지 못한 것이다.
     # 닫힌 날을 effective_to 가 아니라 lapses_on 에 적어, 그날이 지나도 조문이 사라지지 않고 화면이 '시행일 경과' 를 붙이게 한다.
     # 그 법에 뒤의 판이 있는데 이 조문만 없으면 개정으로 없어진 조문이므로 되살리지 않는다.
+    # 조문을 없애기만 한 개정은 새로 시작하는 조문이 없으므로, 받은 판의 시행일을 적은 표가 있으면 그것도 본다.
+    received = " UNION ALL SELECT statute_id, effective_from FROM statute_editions" if _has_editions(src) else ""
     rows = src.execute(
-        "WITH law AS (SELECT statute_id, max(effective_from) newest FROM statute_versions GROUP BY 1), "
+        "WITH law AS (SELECT statute_id, max(effective_from) newest FROM (SELECT statute_id, effective_from FROM statute_versions" + received + ") GROUP BY 1), "
         "art AS (SELECT statute_id, sort, max(effective_from) last FROM statute_versions GROUP BY 1, 2), "
         "v AS (SELECT x.*, CASE WHEN s.repealed_on IS NULL AND x.effective_from=art.last AND law.newest<x.effective_to "
         "THEN x.effective_to END lapses_on FROM statute_versions x JOIN statutes s USING(statute_id) JOIN law USING(statute_id) "
@@ -393,6 +395,10 @@ def _outlines(src: sqlite3.Connection, db: sqlite3.Connection, laws: list, rows:
                 "SELECT statute_id, raw_sha256, max(effective_from), max(rowid) FROM statute_versions "
                 "WHERE effective_from<=? GROUP BY statute_id, raw_sha256", (today,)):
             newest.setdefault(law_id, {})[sha] = (start, rowid)
+        if _has_editions(src):      # 글이 그대로인 조문은 옛 원문을 가리키므로, 가장 새 판의 원문은 이 표에서 안다
+            for law_id, sha, start in src.execute(
+                    "SELECT statute_id, raw_sha256, max(effective_from) FROM statute_editions WHERE effective_from<=? GROUP BY 1, 2", (today,)):
+                newest.setdefault(law_id, {})[sha] = max((start, 1 << 62), newest.get(law_id, {}).get(sha, ("", 0)))
     raw_of: dict[str, int] = {}
     if newest:
         # 출처별로 물으면 (source_id, source_seq, raw_sha256) 색인만 읽고, 큰 원문 칸은 건드리지 않는다
@@ -477,7 +483,13 @@ def _desc(date: str) -> int:
     return -int(date.replace("-", ""))
 
 
+def _has_editions(src: sqlite3.Connection) -> bool:
+    return bool(src.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='statute_editions'").fetchone())
+
+
 def _sort_of(article: str) -> int | None:
+    if article == "전문":
+        return 1
     a = article.removeprefix("제")
     num, _, sub = a.partition("조")
     sub = sub.removeprefix("의")

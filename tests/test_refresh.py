@@ -56,11 +56,11 @@ def sha(path: Path) -> str:
 
 
 class FakeApi:
-    """법령 하나가 바뀌고 새 판례 둘, 확인 안 된 사본 하나의 공식 글이 오는 것처럼 답한다."""
+    """새 판례 둘과 확인 안 된 사본 하나의 공식 글이 오는 것처럼 답한다. 법령을 물으면 멈춘다."""
 
-    def __init__(self, fail_on: str | None = None, auth_error: bool = False, partial: bool = False):
+    def __init__(self, fail_on: str | None = None, auth_error: bool = False):
         self.urls: list[str] = []
-        self.fail_on, self.auth_error, self.partial = fail_on, auth_error, partial
+        self.fail_on, self.auth_error = fail_on, auth_error
 
     def __call__(self, url: str) -> bytes:
         self.urls.append(url)
@@ -71,21 +71,6 @@ class FakeApi:
             raise OSError(f"연결 끊김 {url}")               # 예외 글에 주소(OC 포함)가 든 경우
         if self.auth_error:
             return "<Response><msg>사용자 정보 검증에 실패하였습니다.</msg></Response>".encode()
-        link = f"/DRF/lawService.do?OC={q['OC']}&amp;target=law"
-        if key == "lawSearch.do:law":
-            return (f"<LawSearch><totalCnt>2</totalCnt><law><법령일련번호>55</법령일련번호><법령ID>000001</법령ID>"
-                    f"<법령명한글>민법</법령명한글><시행일자>20261220</시행일자><법령상세링크>{link}</법령상세링크></law>"
-                    f"<law><법령일련번호>66</법령일련번호><법령ID>999999</법령ID><법령명한글>없던 법</법령명한글>"
-                    f"<시행일자>20261220</시행일자></law></LawSearch>").encode()
-        if key == "lawService.do:law":
-            assert q["MST"] == "55", "원본에 없는 법은 받지 않는다"
-            unit = lambda n, title, body: (f"<조문단위><조문번호>{n}</조문번호><조문여부>조문</조문여부><조문제목>{title}</조문제목>"
-                                           f"<조문시행일자>19600101</조문시행일자><조문내용><![CDATA[{body}]]></조문내용></조문단위>")
-            return ("<법령><기본정보><법령ID>000001</법령ID><법령명_한글>민법</법령명_한글><시행일자>20261220</시행일자>"
-                    f"<공포일자>20261201</공포일자><공포번호>1</공포번호><제개정구분>일부개정</제개정구분><링크>{link}</링크></기본정보><조문>"
-                    + unit(750, "불법행위", "제750조(불법행위) 새 배상 글이다.")
-                    + ("" if self.partial else unit(751, "손해배상", "제751조(재산 이외의 손해의 배상) 위자료 글이다. <개정 2026.12.1>"))
-                    + "</조문></법령>").encode()
         if key == "lawSearch.do:prec":
             rows = "".join(f"<prec><판례일련번호>{seq}</판례일련번호><사건번호>{no}</사건번호><선고일자>{day}</선고일자></prec>"
                            for seq, no, day in ((100, "2026다100", "2026.12.20"), (2, "2000다2", "2001.05.01"), (1, "2000다1", "2001.05.01")))
@@ -515,7 +500,7 @@ class OpenLaw(Base):
             code, out, err = self.main("--fetch-openlaw", "--oc-file", str(self.oc_file()), *extra, opener=never)
             self.assertEqual(code, 0, err)
             plan = json.loads(out)
-            self.assertEqual((plan["dry_run"], plan["statute_since"], plan["case_since"]), (True, "1959-12-02", "2000-11-02"))
+            self.assertEqual((plan["dry_run"], plan["case_since"], plan["targets"]), (True, "2000-11-02", ["prec", "detc"]))
             self.assertNotIn(OC, out + err)
         self.assertEqual(self.state(), before)
 
@@ -543,21 +528,23 @@ class OpenLaw(Base):
 
     def test_execute_adds_new_material_and_swaps_both_files(self):
         before = self.state()
+        old = self.db().article("민법", 75000)
+        was = (old["paras"][0]["text"], old["effective_from"])
         api = FakeApi()
         with mock.patch.object(refresh_db.time, "sleep"):
             code, out, err = self.run_fetch(api)
         self.assertEqual(code, 0, err)
         got = json.loads(out.strip().splitlines()[-1])
-        self.assertEqual((got["swapped"], got["new_decisions"], got["replaced_decisions"], got["article_changes"], got["new_laws"]),
-                         (True, 2, 1, 1, 0), got)
+        self.assertEqual((got["swapped"], got["new_decisions"], got["replaced_decisions"]), (True, 2, 1), got)
         self.assertEqual((sha(Path(f"{self.archive}.prev")), sha(Path(f"{self.out}.prev"))), before)
         db = self.db()
         self.assertFalse(db.status()["index_stale"])
         art = db.article("민법", 75000)
-        self.assertEqual((art["paras"][0]["text"], art["effective_from"]), ("새 배상 글이다.", "2026-12-20"))
+        self.assertEqual((art["paras"][0]["text"], art["effective_from"]), was)                    # 법령은 건드리지 않는다
         with contextlib.closing(sqlite3.connect(self.archive)) as a:
             spans = a.execute("SELECT effective_from, effective_to FROM statute_versions WHERE article='제750조' ORDER BY 1").fetchall()
-        self.assertEqual(spans, [("1960-01-01", "2026-12-20"), ("2026-12-20", None)])
+        self.assertEqual(spans, [("1960-01-01", None)])
+        self.assertEqual({urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)["target"][0] for u in api.urls}, {"prec", "detc"})
         self.assertEqual(db.freshness()["case_cutoff"], "2026-12-20")
         self.assertEqual({x["case_no"] for x in db.linked("민법", 75000)["items"]}, {"2026다100", "2000다2"})
         d = db.decision("대법원", "2026다100", "2026-12-20")
@@ -583,7 +570,7 @@ class OpenLaw(Base):
         self.assertEqual(code, 0, err)
         self.assertFalse(json.loads(out.strip().splitlines()[-1])["swapped"])
         self.assertEqual(self.state(), after)
-        self.assertEqual([u for u in again.urls if "lawService" in u and "target=law" not in u], [])
+        self.assertEqual([u for u in again.urls if "lawService" in u], [])
 
     def test_failures_leave_both_files_untouched(self):
         cases = (FakeApi(fail_on="lawService.do:prec"), FakeApi(fail_on="lawSearch.do:detc"), FakeApi(auth_error=True))
@@ -595,14 +582,6 @@ class OpenLaw(Base):
             self.assertNotIn(OC, out + err)
             self.assertEqual(self.state(), before)
             self.assertEqual([n for n in self.files() if "building" in n or n.endswith(".prev")], [])
-
-    def test_truncated_law_body_is_refused(self):
-        before = self.state()
-        with mock.patch.object(refresh_db.time, "sleep"), mock.patch.object(refresh_db, "GONE_LIMIT", (0, 0.3)):
-            code, _, err = self.run_fetch(FakeApi(partial=True))
-        self.assertEqual(code, 1)
-        self.assertIn("한꺼번에 사라졌다", err)
-        self.assertEqual(self.state(), before)
 
     def test_call_budget_stops_before_swapping(self):
         before = self.state()

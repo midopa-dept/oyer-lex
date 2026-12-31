@@ -33,7 +33,7 @@ TURNS = """
 
 class Table(unittest.TestCase):
     def test_the_real_table_is_well_formed(self):
-        self.assertEqual((len(constitutional.REVIEWS), sum(map(len, constitutional.REVIEWS.values()))), (48, 50))
+        self.assertEqual((len(constitutional.REVIEWS), sum(map(len, constitutional.REVIEWS.values()))), (46, 48))
         self.assertEqual((len(constitutional.REVERSES), len(constitutional.REVERSED)), (20, 40))
         for (law, sort), marks in constitutional.REVIEWS.items():
             self.assertTrue(sort >= 100 and law == law.strip())
@@ -50,7 +50,7 @@ class Table(unittest.TestCase):
                 self.assertIn(old, x["note"])
                 self.assertRegex(x["note"], "변경")
                 self.assertGreaterEqual(int(x["date"][:4]), 1900 + int(old[:2]) if len(old.split("헌")[0]) == 2 else int(old[:4]))
-        self.assertEqual(len(constitutional.names()), 48)
+        self.assertEqual(len(constitutional.names()), 46)
         self.assertIn("형법 제269조", constitutional.names())
 
     def test_words_follow_the_date(self):
@@ -144,7 +144,7 @@ class Screen(ServerCase):
                 self.assertNotEqual(self.app.legal.epoch(), seen)
 
 
-@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 510_529_536, "공개한 색인과 원본이 없다")
+@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 704_380_928, "공개한 색인과 원본이 없다")
 class Real(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -178,7 +178,7 @@ class Real(unittest.TestCase):
             for x in a["reviews"]:
                 self.assertTrue(x["same"], (law, sort, x["case_no"]))
                 opened += bool(x["decision"])
-        self.assertEqual(sum(map(len, constitutional.REVIEWS.values())), 50)
+        self.assertEqual(sum(map(len, constitutional.REVIEWS.values())), 48)
         self.assertGreaterEqual(opened, 44)
 
     def test_the_table_is_what_the_official_notes_say(self):
@@ -198,11 +198,15 @@ class Real(unittest.TestCase):
                 if got:
                     docs.setdefault(sha, {}).setdefault(int(u.findtext("조문번호")) * 100 + int(u.findtext("조문가지번호") or 0), []).extend(got)
         self.assertGreater(len(docs), 500)
+        # 참고 글은 조문이 처음 생긴 판이 아니라 오늘 시행 중인 판의 원문에서 읽는다. 결정은 조문이 생긴 뒤에 나온다
+        today = dict(self.con.execute("SELECT s.name, e.raw_sha256 FROM statute_editions e JOIN statutes s USING(statute_id) WHERE e.effective_from = "
+                                      "(SELECT max(effective_from) FROM statute_editions WHERE statute_id = e.statute_id AND effective_from <= ?)", (constitutional.AS_OF,)))
+        self.assertGreater(len(today), 3000)
         notes = {}
         for law, sort, sha, start in self.con.execute("SELECT s.name, v.sort, v.raw_sha256, v.effective_from FROM statute_versions v JOIN statutes s USING(statute_id)"):
-            if sort in docs.get(sha, ()) and law in self.db.laws:
+            if sort in docs.get(sha := today.get(law, sha), ()) and law in self.db.laws:
                 notes[law, sort, start] = docs[sha][sort]
-        settled = re.compile(r"(?:개정|삭제|신설|반영)함|해소됨|자동 효력 상실")       # 결정 뒤에 고쳤거나, 그 항이 이미 없다고 적힌 조문
+        settled = re.compile(r"(?:개정|삭제|신설|반영)\s*함|해소됨|자동 효력 상실")       # 결정 뒤에 고쳤거나, 그 항이 이미 없다고 적힌 조문
         live = {}
         for (law, sort, start), found in notes.items():
             a = self.db.article(law, sort, brief=True)
@@ -210,8 +214,7 @@ class Real(unittest.TestCase):
             still = [x for x in found if not settled.search(x) and not any(d in done for d in re.findall(r"(?:19|20)\d\d\.\d+\.\d+", x.split("법률")[0]))]
             if a and not a["not_yet"] and a["effective_from"] == start and still:
                 live[law, sort] = still
-        # 고친 말이 참고 글에 바로 이어져 있지 않은 둘은 글로 확인하고 뺐다
-        self.assertIn("개정되기 전의 것", live.pop(("공직선거법", 5900))[0])
+        # 고친 말이 참고 글에 바로 이어져 있지 않은 하나는 글로 확인하고 뺐다
         self.assertIn("1997.3.13", live.pop(("노동조합 및 노동관계조정법", 9400))[0])       # 결정은 1997년의 글, 지금 글에는 2020년에 더한 단서가 있다
         self.assertIn("상당한 주의와 감독을 게을리하지 아니한 경우에는", self.db.article("노동조합 및 노동관계조정법", 9400)["paras"][0]["text"])
         self.assertEqual(set(live), set(constitutional.REVIEWS))

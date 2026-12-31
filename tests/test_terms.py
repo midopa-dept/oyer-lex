@@ -365,7 +365,7 @@ class Pieces(unittest.TestCase):
         self.assertEqual(t.match("유치권")[0], [])
 
 
-@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 510_529_536, "공개한 색인이 없다")
+@unittest.skipUnless(HAVE_REAL and config.INDEX_DB.stat().st_size == 704_380_928, "공개한 색인이 없다")
 class Real(unittest.TestCase):
     """공개한 law_search.sqlite 그대로. 원본이 있을 때와 없을 때(색인만 받은 사람) 모두 본다."""
 

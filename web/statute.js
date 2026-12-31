@@ -1,4 +1,4 @@
-import { $, h, icon, show, quiet, fail, toast, openSheet, openSide, leaveSheet, split, sheetTurn, day, lapsedBadge, pendingNote, reviewNote, artHref, readHref, artRef, caseHref } from "./dom.js";
+import { $, h, icon, show, quiet, fail, toast, openSheet, openSide, leaveSheet, split, sheetTurn, day, lapsedBadge, pendingNote, reviewNote, cautions, artHref, readHref, artRef, caseHref } from "./dom.js";
 import { get, send } from "./api.js";
 import { linkedList, caseBadges, briefBody, hits } from "./cases.js";
 import { rulingBody } from "./reader.js";
@@ -112,7 +112,7 @@ function borrowed(r, k, own, paras, onRef) {
     } catch (e) { asked = false; show(box, fail(e, load)); }
   };
   if (k < 3) { load(); return box; }
-  const num = (s) => `제${Math.floor(s / 100)}조${s % 100 ? `의${s % 100}` : ""}`;
+  const num = (s) => s < 100 ? "전문" : `제${Math.floor(s / 100)}조${s % 100 ? `의${s % 100}` : ""}`;
   return h("details", { class: "fold", on: { toggle: (e) => { if (e.currentTarget.open && !asked) load(); } } },
     h("summary", {}, `${r.law} ${num(r.sort)}${r.to_sort ? `부터 ${num(r.to_sort)}까지` : ""}`), box);
 }
@@ -290,6 +290,9 @@ export function textBox(a, para = null) {
   return text;
 }
 
+/** 앞으로 바뀔 글. 접어서 보인다. */
+export const upcoming = (a) => a.upcoming && h("details", { class: "fold" }, h("summary", {}, `${day(a.upcoming.effective_from)}부터 바뀌는 조문`), reviewNote(a.upcoming), statuteBody(a.upcoming.paras));
+
 export async function articleView(main, law, sort, para, alive) {
   const a = await get("/api/article", { law, sort });
   if (!alive()) return;
@@ -303,13 +306,10 @@ export async function articleView(main, law, sort, para, alive) {
     h("p", { class: "where" }, h("a", { href: `#/law/${encodeURIComponent(law)}` }, law), a.place && h("span", {}, a.place),
       h("a", { class: "mode", href: readHref(law, a.sort), on: { click: () => window.lexView.set("mode", "read") } }, "연속 통독")),
     h("h1", { id: "atitle" }, h("span", { class: "num" }, a.article), a.title && h("span", { class: "name" }, a.title)),
-    a.repealed_on && h("p", { class: "warn" }, `이 법은 ${day(a.repealed_on)}에 폐지되었습니다.`),
-    a.lapsed_on && h("p", { class: "meta" }, lapsedBadge(a.lapsed_on), ` ${day(a.lapsed_on)} 전까지 시행된 글입니다. 그 뒤의 판은 아직 수록하지 않았습니다.`),
-    pendingNote(a),
-    reviewNote(a),
+    cautions(a),
     facts(a, split()),
     text,
-    a.upcoming && h("details", { class: "fold" }, h("summary", {}, `${day(a.upcoming.effective_from)}부터 바뀌는 조문`), reviewNote(a.upcoming), statuteBody(a.upcoming.paras)),
+    upcoming(a),
     noteBox(ref, a.mine.note),
     a.ox.length > 0 && oxDrawer(ref, a),
     a.linked > 0 && linkedDrawer(law, sort, a.linked),

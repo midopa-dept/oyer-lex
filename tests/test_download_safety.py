@@ -578,6 +578,21 @@ class Existing(Pinned):
                 self.assertNotIn(str(self.dir), said)                          # 이슈에 붙여도 되는 글이다
         self.assertEqual((self.web.seen, [p.name for p in self.data.iterdir()]), ([], ["law_search.sqlite"]))
 
+    def test_data_of_an_earlier_release_is_not_called_broken(self):
+        body = b"x" * 5000
+        self.index.write_bytes(body)
+        for old, want, other in ((len(body), "앞 판의 것", "손상된"), (len(body) + 1, "손상된", "앞 판의 것")):
+            self.out.seek(0)
+            self.out.truncate()
+            with mock.patch.dict(download.OLD_SIZES, {"law_search.sqlite": old}):
+                self.assertEqual(self.ensure(), download.DAMAGED)
+            said = self.out.getvalue()
+            self.assertIn(want, said)
+            self.assertNotIn(other, said)
+            self.assertNotIn(str(self.dir), said)
+        self.assertEqual((self.index.read_bytes(), self.web.seen), (body, []))
+        self.assertIn('DATA_DIR / "study_state.sqlite"', Path(config.__file__).read_text("utf-8"))      # 안내문에 적은 이름
+
     def test_the_published_file_is_hashed_once_and_again_after_a_change(self):
         self.index.write_bytes(self.published)
         with mock.patch.object(download, "_hash", side_effect=download._hash) as h:
